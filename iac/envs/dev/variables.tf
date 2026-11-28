@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region where the SaludNexa core is deployed."
   type        = string
-  default     = "sa-east-1"
+  default     = "us-east-2"
 }
 
 variable "project" {
@@ -29,8 +29,8 @@ variable "availability_zones" {
     secondary = string
   })
   default = {
-    primary   = "sa-east-1a"
-    secondary = "sa-east-1b"
+    primary   = "us-east-2a"
+    secondary = "us-east-2b"
   }
 }
 
@@ -206,8 +206,14 @@ variable "alb_5xx_evaluation_periods" {
   default     = 2
 }
 
+variable "alert_email" {
+  description = "Correo que recibe las notificaciones de las alarmas. Si está vacío no se crea la suscripción."
+  type        = string
+  default     = ""
+}
+
 variable "alarm_actions" {
-  description = "Optional ARNs notified by CloudWatch alarms. SNS is outside this scope, so the default is empty."
+  description = "ARNs adicionales que notifican las alarmas, además del tema SNS de monitoreo."
   type        = list(string)
   default     = []
 }

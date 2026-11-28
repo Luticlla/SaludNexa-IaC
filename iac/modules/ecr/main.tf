@@ -2,7 +2,7 @@ resource "aws_ecr_repository" "this" {
   for_each = var.service_names
 
   name                 = lower("${var.name_prefix}/${each.key}")
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
   image_scanning_configuration {
@@ -10,7 +10,7 @@ resource "aws_ecr_repository" "this" {
   }
 
   encryption_configuration {
-    encryption_type = "AES256"
+    encryption_type = "KMS"
   }
 
   tags = merge(var.tags, {
@@ -32,9 +32,9 @@ resource "aws_ecr_lifecycle_policy" "this" {
           tagStatus   = "any"
           countType   = "imageCountMoreThan"
           countNumber = var.image_retention_count
-          action = {
-            type = "expire"
-          }
+        }
+        action = {
+          type = "expire"
         }
       }
     ]
