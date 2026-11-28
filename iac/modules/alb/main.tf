@@ -11,8 +11,6 @@ resource "aws_lb" "this" {
   subnets                    = var.public_subnet_ids
   drop_invalid_header_fields = true
 
-  drop_invalid_header_fields = true
-
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-alb"
   })
