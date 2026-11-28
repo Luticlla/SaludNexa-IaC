@@ -2,9 +2,7 @@ name: Despliegue de Terraform en el ambiente dev
 run-name: Despliegue en dev del commit ${{ github.sha }}
 
 on:
-  push:
-    branches: [development]
-
+  workflow_dispatch:
 permissions:
   contents: read
   id-token: write
