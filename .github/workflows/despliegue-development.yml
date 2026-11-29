@@ -26,7 +26,7 @@ jobs:
       - name: Instalar Terraform
         uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.16.4"
+          terraform_version: "1.17.2"
 
       - name: Asumir el rol de AWS mediante OIDC
         uses: aws-actions/configure-aws-credentials@v6
