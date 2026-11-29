@@ -13,6 +13,12 @@ variable "service_ports" {
   type        = set(number)
 }
 
+variable "database_port" {
+  description = "Puerto de PostgreSQL que el SG de RDS abre a las tareas de ECS."
+  type        = number
+  default     = 5432
+}
+
 variable "tags" {
   description = "Common tags applied to the security groups."
   type        = map(string)

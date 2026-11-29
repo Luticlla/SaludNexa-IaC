@@ -35,7 +35,7 @@ variable "availability_zones" {
 }
 
 variable "public_subnet_cidrs" {
-  description = "CIDR blocks for the two public subnets. Subnet B exists only to satisfy the ALB multi-AZ requirement."
+  description = "CIDR de las subredes públicas (ALB y NAT) en cada zona."
   type = object({
     a = string
     b = string
@@ -46,10 +46,40 @@ variable "public_subnet_cidrs" {
   }
 }
 
-variable "app_subnet_cidr" {
-  description = "CIDR block for the private application subnet in the primary AZ."
-  type        = string
-  default     = "10.0.11.0/24"
+variable "app_subnet_cidrs" {
+  description = "CIDR de las subredes privadas de aplicación (ECS) en cada zona."
+  type = object({
+    a = string
+    b = string
+  })
+  default = {
+    a = "10.0.11.0/24"
+    b = "10.0.12.0/24"
+  }
+}
+
+variable "database_subnet_cidrs" {
+  description = "CIDR de las subredes privadas de datos (RDS) en cada zona."
+  type = object({
+    a = string
+    b = string
+  })
+  default = {
+    a = "10.0.21.0/24"
+    b = "10.0.22.0/24"
+  }
+}
+
+variable "nat_gateway_per_az" {
+  description = "true: un NAT por zona (alta disponibilidad, para la demo). false: un solo NAT (desarrollo, más barato)."
+  type        = bool
+  default     = false
+}
+
+variable "enable_interface_endpoints" {
+  description = "Crear los VPC endpoints de interfaz de SNS, SQS y Secrets Manager (cobran por hora; apagados en desarrollo)."
+  type        = bool
+  default     = false
 }
 
 variable "services" {

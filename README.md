@@ -62,7 +62,10 @@ Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y e
 | `vpc_cidr` | `string` | `"10.0.0.0/16"` | CIDR de la VPC. |
 | `availability_zones` | `object` | `{ primary = "us-east-1a", secondary = "us-east-1b" }` | AZ primaria y AZ secundaria requerida por el ALB. |
 | `public_subnet_cidrs` | `object` | `{ a = "10.0.1.0/24", b = "10.0.2.0/24" }` | CIDR de las dos subredes públicas. |
-| `app_subnet_cidr` | `string` | `"10.0.11.0/24"` | CIDR de la subred privada de aplicación. |
+| `app_subnet_cidrs` | `object` | `{ a = "10.0.11.0/24", b = "10.0.12.0/24" }` | CIDR de las subredes privadas de aplicación (ECS), una por zona. |
+| `database_subnet_cidrs` | `object` | `{ a = "10.0.21.0/24", b = "10.0.22.0/24" }` | CIDR de las subredes privadas de datos (RDS), una por zona y sin salida a internet. |
+| `nat_gateway_per_az` | `bool` | `false` | `true`: un NAT por zona (alta disponibilidad). `false`: un solo NAT (más barato). |
+| `enable_interface_endpoints` | `bool` | `false` | Crea los VPC endpoints de interfaz de SNS, SQS y Secrets Manager (cobran por hora). Los de S3 y DynamoDB (gateway, gratuitos) se crean siempre. |
 | `services` | `map(object)` | 4 servicios | Puerto, ruta, CPU, memoria y límites de autoescalado por servicio. |
 | `container_image` | `string` | `"public.ecr.aws/nginx/nginx:1.27-alpine"` | Imagen usada por todas las task definitions. |
 | `certificate_arn` | `string` | `""` | ARN ACM para HTTPS; si está vacío se crea HTTP 80 solo para pruebas. |
