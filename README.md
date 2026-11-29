@@ -11,6 +11,14 @@
 │       ├── validacion-pull-requests.yml
 │       └── despliegue-development.yml
 ├── iac/
+│   ├── bootstrap/
+│   │   ├── main.tf
+│   │   ├── variables.tf
+│   │   ├── outputs.tf
+│   │   ├── versions.tf
+│   │   ├── backend.hcl.example
+│   │   ├── politicas/despliegue.json.tftpl
+│   │   └── .terraform.lock.hcl
 │   ├── envs/dev/
 │   │   ├── main.tf
 │   │   ├── outputs.tf
@@ -48,11 +56,11 @@ Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y e
 
 | Variable | Tipo | Default | Descripción |
 | --- | --- | --- | --- |
-| `aws_region` | `string` | `"us-east-2"` | Región AWS del core. |
+| `aws_region` | `string` | `"us-east-1"` | Región AWS del core. |
 | `project` | `string` | `"SaludNexa"` | Nombre del proyecto usado como prefijo y en tags. |
 | `environment` | `string` | `"dev"` | Nombre del entorno. |
 | `vpc_cidr` | `string` | `"10.0.0.0/16"` | CIDR de la VPC. |
-| `availability_zones` | `object` | `{ primary = "us-east-2a", secondary = "us-east-2b" }` | AZ primaria y AZ secundaria requerida por el ALB. |
+| `availability_zones` | `object` | `{ primary = "us-east-1a", secondary = "us-east-1b" }` | AZ primaria y AZ secundaria requerida por el ALB. |
 | `public_subnet_cidrs` | `object` | `{ a = "10.0.1.0/24", b = "10.0.2.0/24" }` | CIDR de las dos subredes públicas. |
 | `app_subnet_cidr` | `string` | `"10.0.11.0/24"` | CIDR de la subred privada de aplicación. |
 | `services` | `map(object)` | 4 servicios | Puerto, ruta, CPU, memoria y límites de autoescalado por servicio. |
@@ -77,49 +85,58 @@ Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y e
 
 ## Estado remoto (backend S3)
 
-El entorno `dev` usa un backend S3 con configuración parcial: `iac/envs/dev/versions.tf` declara `backend "s3" {}` y los valores se pasan al inicializar. El estado se guarda en el bucket `saludnexa-bucket`, con la clave `saludnexa/dev/terraform.tfstate`, en la región `us-east-2`, cifrado y con bloqueo nativo de S3 (`use_lockfile = true`), que evita dos `apply` simultáneos.
+Todo el estado de Terraform vive en el bucket `saludnexa-bucket-dev` (`us-east-1`), versionado, cifrado, sin acceso público, solo por TLS y con bloqueo nativo de S3 (`use_lockfile = true`), que evita dos operaciones a la vez. Cada configuración tiene su propia clave:
 
-- `iac/envs/dev/backend.hcl.example` es la plantilla versionada. `backend.hcl` está en `.gitignore` y no debe subirse.
-- La clave está fijada por la política del rol de IAM de despliegue: no la cambies.
+| Clave | Configuración | Quién la modifica |
+| --- | --- | --- |
+| `saludnexa/dev/terraform.tfstate` | `iac/envs/dev` (la infraestructura de la app) | El rol de despliegue, desde GitHub Actions |
+| `bootstrap/terraform.tfstate` | `iac/bootstrap` (bucket, rol y grupo del equipo) | Solo un administrador de la cuenta |
 
-Para trabajar en local:
+Ambas configuraciones declaran `backend "s3" {}` y reciben los valores con `-backend-config=backend.hcl`. Los `backend.hcl.example` son las plantillas versionadas; `backend.hcl` está en `.gitignore`.
+
+### Bootstrap (una vez por cuenta, lo ejecuta un administrador)
+
+`iac/bootstrap` crea lo que el resto necesita antes de existir:
+
+- El bucket del estado, con `prevent_destroy`.
+- El proveedor OIDC de GitHub (se importa si ya existe) y el rol `saludnexa-github-deploy`, que solo puede asumir el ambiente `dev` de este repositorio (subject inmutable `repo:OWNER@ID/REPO@ID:environment:dev`).
+- La política `saludnexa-dev-despliegue` (`politicas/despliegue.json.tftpl`) con los permisos mínimos del rol. No usa `AdministratorAccess`.
+- El grupo `saludnexa-equipo` para que el equipo pueda hacer `plan`.
+
+El provider solo opera en la cuenta de `aws_account_id`. La primera vez el bucket aún no existe, así que el estado empieza en local (`backend_override.tf`, ignorado por Git) y luego se migra al bucket:
 
 ```bash
-cd iac/envs/dev
-cp backend.hcl.example backend.hcl
-# edita backend.hcl y coloca tu bucket en el marcador REEMPLAZAR_POR_TU_BUCKET
-terraform init -backend-config=backend.hcl
-```
-
-## Despliegue
-
-```bash
-cd /ruta/al/repositorio/iac
-terraform fmt -check -recursive
-
-cd envs/dev
-cp terraform.tfvars.example terraform.tfvars
-cp backend.hcl.example backend.hcl
-terraform init -backend-config=backend.hcl
-terraform validate
+cd iac/bootstrap
+printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+terraform init
 terraform plan
 terraform apply
+
+rm backend_override.tf
+cp backend.hcl.example backend.hcl
+terraform init -migrate-state -backend-config=backend.hcl   # responde "yes" para copiar el estado
+rm terraform.tfstate terraform.tfstate.backup
+terraform output
 ```
 
-Revisa el plan antes de aplicar.
+Las salidas son los valores de las variables del ambiente `dev` en GitHub. Cada servicio nuevo que se agregue a `iac/envs/dev` obliga a ampliar `politicas/despliegue.json.tftpl` en el mismo cambio y a volver a aplicar el bootstrap.
 
-El rol de IAM con el que se despliega (en local o desde GitHub Actions) necesita permisos para los recursos que crea este repositorio. Se configuran en AWS, fuera del repositorio:
+## Trabajo en equipo
 
-| Servicio | Permisos |
-| --- | --- |
-| KMS | `CreateKey`, `CreateAlias`, `PutKeyPolicy`, `EnableKeyRotation`, `TagResource`, `ScheduleKeyDeletion` |
-| SNS | `CreateTopic`, `SetTopicAttributes`, `Subscribe`, `TagResource`, `DeleteTopic` |
-| CloudWatch Logs | `CreateLogGroup`, `PutRetentionPolicy`, `AssociateKmsKey`, `TagResource`, `DeleteLogGroup` |
-| EC2 (flow logs) | `CreateFlowLogs`, `DeleteFlowLogs`, `CreateTags` |
-| IAM | `CreateRole`, `PutRolePolicy`, `DeleteRole`, `DeleteRolePolicy` y `PassRole` limitado al rol de flow logs y a `vpc-flow-logs.amazonaws.com` |
-| CloudWatch | `PutDashboard`, `DeleteDashboards` |
+Los cambios se despliegan desde GitHub Actions, nunca desde una PC: rama → pull request hacia `development` → aprobación del despliegue en el ambiente `dev`.
 
-Terraform también necesita permisos de lectura (Describe, Get, List) de esos servicios para el plan y el destroy. La lista refleja lo que despliega este repositorio y puede crecer al agregar recursos; limita cada permiso por ARN cuando el servicio lo permita.
+Para revisar cambios con `plan` en local, cada integrante necesita su propio usuario IAM (lo crea el administrador de la cuenta y lo agrega al grupo `saludnexa-equipo`, que da lectura y permiso para el bloqueo del estado, no para modificarlo):
+
+```bash
+aws configure --profile saludnexa        # región us-east-1, formato json
+cd iac/envs/dev
+cp backend.hcl.example backend.hcl
+cp terraform.tfvars.example terraform.tfvars
+AWS_PROFILE=saludnexa terraform init -backend-config=backend.hcl
+AWS_PROFILE=saludnexa terraform plan
+```
+
+El estado no se descarga: Terraform lo lee de S3 en cada `plan`. Desde el día 3 contendrá contraseñas, así que solo los integrantes que lo necesiten deben estar en el grupo.
 
 ## Despliegue con GitHub Actions y OIDC
 
@@ -131,21 +148,22 @@ El repositorio se despliega con GitHub Actions usando OpenID Connect: el workflo
 
 | Variable | Valor |
 | --- | --- |
-| `AWS_REGION` | `us-east-2` |
-| `AWS_ROLE_ARN` | ARN del rol de IAM que confía en el proveedor OIDC |
-| `TF_STATE_BUCKET` | `saludnexa-bucket` |
+| `AWS_REGION` | `us-east-1` (región donde se despliega) |
+| `AWS_ROLE_ARN` | Salida `github_deploy_role_arn` del bootstrap |
+| `TF_STATE_BUCKET` | Salida `state_bucket` del bootstrap |
+| `TF_STATE_REGION` | Salida `state_region` del bootstrap (región del bucket del estado) |
 
 Flujo de trabajo:
 
 1. Un pull request hacia `development` ejecuta `validacion-pull-requests.yml`: `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`. No asume ningún rol de AWS.
-2. Un push a `development` ejecuta `despliegue-development.yml`: asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET`, valida, genera el plan y lo aplica. `concurrency` impide que dos despliegues corran a la vez.
+2. Un push a `development` ejecuta `despliegue-development.yml`: asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET` y `TF_STATE_REGION`, con bloqueo del estado, valida, genera el plan y lo aplica. `concurrency` impide que dos despliegues corran a la vez.
 
 ## Costo y limpieza
 
 - El costo de mantener el stack encendido es aproximado y depende de la región y del uso: NAT Gateway, ALB, tareas Fargate y almacenamiento del estado son los conceptos que más pesan. No hay cifras fijas en este documento.
 - Ejecuta `terraform destroy` al terminar y crea un presupuesto de 1 USD en AWS Budgets para detectar consumos inesperados.
-- Se requiere una cuenta con permiso para crear roles IAM y con acceso a `us-east-2`. AWS Academy Learner Lab no sirve para este despliegue.
-- El estado vive en S3, así que cualquiera con el rol y el `backend.hcl` puede operar; el bloqueo nativo evita ejecuciones simultáneas. Aun así, coordina quién aplica y quién destruye.
+- Se requiere una cuenta con permiso para crear roles IAM y con acceso a `us-east-1`. AWS Academy Learner Lab no sirve para este despliegue.
+- El estado vive en S3 y solo el rol de despliegue puede modificarlo; el bloqueo nativo evita ejecuciones simultáneas. Coordina quién aprueba despliegues y quién destruye.
 
 ## Alarmas
 
