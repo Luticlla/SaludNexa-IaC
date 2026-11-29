@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region where the SaludNexa core is deployed."
   type        = string
-  default     = "us-east-2"
+  default     = "us-east-1"
 }
 
 variable "project" {
@@ -29,8 +29,8 @@ variable "availability_zones" {
     secondary = string
   })
   default = {
-    primary   = "us-east-2a"
-    secondary = "us-east-2b"
+    primary   = "us-east-1a"
+    secondary = "us-east-1b"
   }
 }
 
