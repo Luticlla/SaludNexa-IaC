@@ -7,20 +7,36 @@ services:
       POSTGRES_PASSWORD: ${BD_CONTRASENA:?falta BD_CONTRASENA en .env}
       POSTGRES_DB: ${BD_NOMBRE:?falta BD_NOMBRE en .env}
     ports:
-      - "127.0.0.1:5432:5432" # solo accesible desde este equipo
+      - "127.0.0.1:5432:5432"
     volumes:
-      # Desde PostgreSQL 18 la imagen guarda los datos en /var/lib/postgresql/18/docker
       - datos_bd:/var/lib/postgresql
-      # Se ejecutan en orden alfabético y solo la primera vez (volumen vacío):
-      # primero las migraciones y al final las semillas
       - ./backend/bd/migraciones/001_esquema.sql:/docker-entrypoint-initdb.d/001_esquema.sql:ro
       - ./backend/bd/semillas/datos_demo.sql:/docker-entrypoint-initdb.d/999_datos_demo.sql:ro
     healthcheck:
-      # Por TCP: durante la carga inicial el servidor temporal solo escucha por socket
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: ./backend
+    container_name: saludnexa-api
+    environment:
+      ENTORNO: local
+      MODO_AUTENTICACION: local
+      BD_HOST: bd
+      BD_PUERTO: "5432"
+      BD_NOMBRE: ${BD_NOMBRE:?falta BD_NOMBRE en .env}
+      BD_USUARIO: ${BD_USUARIO:?falta BD_USUARIO en .env}
+      BD_CONTRASENA: ${BD_CONTRASENA:?falta BD_CONTRASENA en .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      bd:
+        condition: service_healthy
+    volumes:
+      - ./backend/src:/srv/src:ro
+    command: ["node", "--watch", "src/index.js"]
 
 volumes:
   datos_bd:
