@@ -1,10 +1,5 @@
--- =========================================================
--- SaludNexa Perú · Migración 001: esquema inicial
--- =========================================================
-
 BEGIN;
 
--- Permite combinar igualdad (médico) y rangos (horario) en una restricción EXCLUDE
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE regiones (
@@ -64,15 +59,11 @@ CREATE TABLE pagos (
     cita_id           UUID NOT NULL UNIQUE REFERENCES citas(id),
     monto             NUMERIC(8,2) NOT NULL CHECK (monto >= 0),
     moneda            VARCHAR(3) NOT NULL DEFAULT 'PEN' CHECK (moneda ~ '^[A-Z]{3}$'),
-    pasarela_pago_id  VARCHAR(60),                  -- id del pago en Mercado Pago
+    pasarela_pago_id  VARCHAR(60),
     estado            VARCHAR(20) NOT NULL DEFAULT 'pendiente'
                       CHECK (estado IN ('pendiente', 'pagado', 'fallido', 'reembolsado')),
     creado_en         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
--- =========================================================
--- Índices: aceleran las búsquedas (ligados a los RNF)
--- =========================================================
 
 -- RNF-29: buscar médicos por especialidad y región en < 1,5 s
 CREATE INDEX idx_medicos_busqueda ON medicos (especialidad_id, region_id);

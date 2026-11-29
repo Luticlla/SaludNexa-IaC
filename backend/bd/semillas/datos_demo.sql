@@ -1,6 +1,4 @@
--- Datos de prueba para desarrollo local. No se corre en AWS.
--- Se puede volver a ejecutar sin duplicar nada.
--- Los correos usan el dominio .test (reservado) para no escribirle a nadie por error.
+-- Datos de prueba solo para desarrollo local: nunca se cargan en AWS.
 
 BEGIN;
 
@@ -12,7 +10,6 @@ INSERT INTO especialidades (nombre)
 VALUES ('Medicina General'), ('Cardiología'), ('Pediatría'), ('Dermatología')
 ON CONFLICT (nombre) DO NOTHING;
 
--- cognito_sub = token que se usa en modo local (AUTH_MODE=local)
 INSERT INTO usuarios (cognito_sub, nombres, correo, telefono, rol) VALUES
   ('local-paciente-1', 'Ana Lucía Torres Mendoza',    'ana.torres@correo.test',     '+51948215307', 'paciente'),
   ('local-paciente-2', 'José Manuel Rodríguez Paredes', 'jmrodriguez@correo.test',  '+51976402118', 'paciente'),
@@ -38,7 +35,6 @@ JOIN especialidades e ON e.nombre = m.especialidad
 JOIN regiones r       ON r.nombre = m.region
 ON CONFLICT (usuario_id) DO NOTHING;
 
--- Citas alrededor de hoy (hora de Perú). Solo se cargan si la tabla está vacía.
 -- La de Ana con el Dr. Vega debe ser la más antigua: la usan las pruebas de teleconsulta.
 WITH datos (paciente, medico, dia, hora, motivo, modalidad, estado, creada_hace) AS (
   VALUES
@@ -69,7 +65,6 @@ nuevas AS (
   WHERE NOT EXISTS (SELECT 1 FROM citas)
   RETURNING id, medico_id, estado, creado_en
 )
--- La consulta ya atendida quedó pagada con Mercado Pago
 INSERT INTO pagos (cita_id, monto, pasarela_pago_id, estado, creado_en)
 SELECT n.id, md.tarifa, '1325870461', 'pagado', n.creado_en
 FROM nuevas n
