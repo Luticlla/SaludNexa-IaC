@@ -20,3 +20,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "queue_age_threshold_seconds" {
+  description = "Antigüedad máxima en segundos del mensaje más viejo de una cola antes de disparar la alarma."
+  type        = number
+  default     = 30
+}
+
+variable "alarm_actions" {
+  description = "ARNs notificados por las alarmas de las colas."
+  type        = list(string)
+  default     = []
+}

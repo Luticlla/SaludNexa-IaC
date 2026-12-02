@@ -78,3 +78,57 @@ resource "aws_sqs_queue_policy" "this" {
   queue_url = each.value.url
   policy    = data.aws_iam_policy_document.queue_from_sns[each.key].json
 }
+
+resource "aws_cloudwatch_metric_alarm" "dlq_con_mensajes" {
+  for_each = aws_sqs_queue.dlq
+
+  alarm_name        = "${var.name_prefix}-${each.key}-dlq-con-mensajes"
+  alarm_description = "La DLQ de ${each.key} tiene mensajes que agotaron sus ${var.max_receive_count} intentos de entrega."
+
+  namespace   = "AWS/SQS"
+  metric_name = "ApproximateNumberOfMessagesVisible"
+
+  dimensions = {
+    QueueName = each.value.name
+  }
+
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = var.alarm_actions
+  ok_actions          = var.alarm_actions
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-${each.key}-dlq-con-mensajes"
+  })
+}
+
+resource "aws_cloudwatch_metric_alarm" "antiguedad_cola" {
+  for_each = aws_sqs_queue.this
+
+  alarm_name        = "${var.name_prefix}-${each.key}-antiguedad-alta"
+  alarm_description = "El mensaje más antiguo de la cola ${each.key} espera más de ${var.queue_age_threshold_seconds} segundos."
+
+  namespace   = "AWS/SQS"
+  metric_name = "ApproximateAgeOfOldestMessage"
+
+  dimensions = {
+    QueueName = each.value.name
+  }
+
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 2
+  threshold           = var.queue_age_threshold_seconds
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = var.alarm_actions
+  ok_actions          = var.alarm_actions
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-${each.key}-antiguedad-alta"
+  })
+}
