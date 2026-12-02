@@ -105,3 +105,13 @@ module "alb" {
   alarm_actions              = concat(var.alarm_actions, [module.monitoring.sns_topic_arn])
   tags                       = local.common_tags
 }
+
+module "messaging" {
+  source = "../../modules/messaging"
+
+  name_prefix                 = local.name_prefix
+  max_receive_count           = var.sqs_max_receive_count
+  queue_age_threshold_seconds = var.queue_age_threshold_seconds
+  alarm_actions               = concat(var.alarm_actions, [module.monitoring.sns_topic_arn])
+  tags                        = local.common_tags
+}

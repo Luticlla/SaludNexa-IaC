@@ -152,3 +152,18 @@ output "alb_5xx_alarm_arn" {
   description = "ARN of the ALB 5xx rate alarm."
   value       = module.alb.alb_5xx_alarm_arn
 }
+
+output "eventos_citas_topic_arn" {
+  description = "ARN del tema SNS eventos-citas."
+  value       = module.messaging.sns_topic_arn
+}
+
+output "sqs_queue_urls" {
+  description = "URLs de las colas SQS keyed by queue name."
+  value       = module.messaging.queue_urls
+}
+
+output "sqs_dlq_arns" {
+  description = "ARNs de las DLQ keyed by queue name."
+  value       = module.messaging.dlq_arns
+}

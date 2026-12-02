@@ -206,6 +206,18 @@ variable "alb_5xx_evaluation_periods" {
   default     = 2
 }
 
+variable "sqs_max_receive_count" {
+  description = "Intentos de entrega de un mensaje SQS antes de enviarlo a su DLQ."
+  type        = number
+  default     = 3
+}
+
+variable "queue_age_threshold_seconds" {
+  description = "Antigüedad en segundos del mensaje más viejo de una cola SQS que dispara la alarma."
+  type        = number
+  default     = 30
+}
+
 variable "alert_email" {
   description = "Correo que recibe las notificaciones de las alarmas. Si está vacío no se crea la suscripción."
   type        = string
