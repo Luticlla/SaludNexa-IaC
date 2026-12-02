@@ -28,6 +28,7 @@
 │       ├── ecs/
 │       ├── alb/
 │       └── monitoring/
+│       └── messaging/
 ├── README.md
 ├── .gitignore
 └── .terraform-docs.yml
@@ -71,6 +72,8 @@ Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y e
 | `cpu_alarm_evaluation_periods` | `number` | `5` | Periodos de 60 segundos para disparar la alarma de CPU. |
 | `alb_5xx_threshold_percent` | `number` | `0.1` | Porcentaje de errores 5xx del ALB que dispara la alarma. |
 | `alb_5xx_evaluation_periods` | `number` | `2` | Periodos de 300 segundos para disparar la alarma 5xx. |
+| `sqs_max_receive_count` | `number` | `3` | Intentos de entrega de un mensaje SQS antes de enviarlo a su DLQ. |
+| `queue_age_threshold_seconds` | `number` | `30` | Antigüedad máxima (segundos) del mensaje más viejo de una cola antes de disparar la alarma. |
 | `alarm_actions` | `list(string)` | `[]` | ARNs opcionales notificados por las alarmas. |
 | `alert_email` | `string` | `""` | Correo que recibe las alarmas vía SNS; si está vacío no se crea la suscripción. |
 | `tags` | `map(string)` | `{}` | Tags adicionales fusionados con los tags comunes. |
@@ -153,6 +156,8 @@ Flujo de trabajo:
 - El ALB tiene una alarma de tasa de errores 5xx (ALB y target) al 0,1 % durante 2 periodos de 300 segundos.
 - Las alarmas notifican al tema SNS de monitoreo tanto al dispararse (`ALARM`) como al recuperarse (`OK`).
 - La variable `alarm_actions` permite añadir ARNs de notificación adicionales.
+- Cada DLQ de mensajería tiene una alarma que se dispara si contiene al menos un mensaje.
+- Cada cola SQS tiene una alarma si su mensaje más antiguo espera más de 30 segundos durante 2 periodos de 60 segundos.
 
 ## Monitoreo
 
@@ -162,3 +167,14 @@ El módulo `modules/monitoring` concentra la observabilidad del entorno:
 - **Tema SNS** `saludnexa-dev-alertas`: cifrado con la clave anterior. Las alarmas de ECS y del ALB publican ahí al dispararse y al recuperarse. Si defines `alert_email`, se crea una suscripción por correo; AWS envía un correo de confirmación que debes aceptar. Si queda vacío, no se crea la suscripción.
 - **Flow logs de la VPC**: se registra todo el tráfico (`ALL`) en el log group `/aws/vpc-flow-logs/saludnexa-dev`, con agregación de 600 segundos y la retención de `log_retention_days` (14 por defecto). Un rol dedicado escribe los logs y solo tiene permisos sobre ese log group.
 - **Dashboard** `saludnexa-dev-operacion` en CloudWatch → Dashboards: CPU por servicio, tareas en ejecución (Container Insights), peticiones y errores 5xx del ALB.
+
+
+## Mensajería
+
+El módulo `modules/messaging` desacopla la confirmación de citas del envío de avisos y de la priorización:
+
+- **Tema SNS** `saludnexa-dev-eventos-citas`: recibe el evento de cita y lo reparte (fan-out) a las dos colas.
+- **Colas SQS** `saludnexa-dev-notificaciones` y `saludnexa-dev-priorizacion`: cifradas con SSE-SQS; solo el tema SNS puede publicar en ellas.
+- **DLQ**: cada cola envía a su DLQ los mensajes que fallan `sqs_max_receive_count` veces (3 por defecto); se retienen 14 días.
+- **Alarmas**: mensajes en una DLQ y mensaje más antiguo de una cola por encima de `queue_age_threshold_seconds` (30 s). Notifican al tema SNS de monitoreo.
+- Pendiente: los consumidores (Lambdas de notificar y priorizar) y los permisos de publicación de los servicios ECS.
