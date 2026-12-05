@@ -2,7 +2,10 @@ name: Despliegue de Terraform en el ambiente dev
 run-name: Despliegue en dev del commit ${{ github.sha }}
 
 on:
+  push:
+    branches: [development]
   workflow_dispatch:
+
 permissions:
   contents: read
   id-token: write
@@ -16,6 +19,8 @@ jobs:
     name: Aplicar la infraestructura de SaludNexa en dev usando OIDC
     runs-on: ubuntu-latest
     environment: dev
+    env:
+      TF_VAR_image_tag: ${{ github.sha }}
     defaults:
       run:
         working-directory: iac/envs/dev
@@ -27,6 +32,8 @@ jobs:
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.17.2"
+          # Sin el envoltorio, "terraform output -raw" devuelve solo el valor.
+          terraform_wrapper: false
 
       - name: Asumir el rol de AWS mediante OIDC
         uses: aws-actions/configure-aws-credentials@v6
@@ -48,6 +55,22 @@ jobs:
 
       - name: Validar la configuracion de Terraform
         run: terraform validate
+
+      # ECS necesita la imagen ya subida para arrancar, y para subirla el repositorio debe existir.
+      - name: Crear el repositorio de ECR
+        run: terraform apply -input=false -auto-approve -target=module.ecr
+
+      - name: Construir y subir la imagen de la API
+        run: |
+          repositorio=$(terraform output -raw ecr_repository_url)
+          if aws ecr describe-images --repository-name "$(terraform output -raw ecr_repository_name)" \
+            --image-ids imageTag="$TF_VAR_image_tag" >/dev/null 2>&1; then
+            echo "La imagen $TF_VAR_image_tag ya existe en ECR"
+            exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${repositorio%%/*}"
+          docker build --platform linux/amd64 -t "$repositorio:$TF_VAR_image_tag" "$GITHUB_WORKSPACE/backend"
+          docker push "$repositorio:$TF_VAR_image_tag"
 
       - name: Generar el plan de Terraform
         run: terraform plan -input=false -out=tfplan
