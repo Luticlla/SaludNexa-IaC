@@ -2,6 +2,23 @@ locals {
   name_prefix   = lower("${var.project}-${var.environment}")
   service_names = toset(keys(var.services))
 
+  api_environment = merge(
+    {
+      ENTORNO    = var.environment
+      MODO_PAGOS = "simulado"
+      BD_SSL     = "true"
+    },
+    var.enable_data ? {
+      BD_HOST    = module.data[0].rds_address
+      BD_PUERTO  = tostring(module.data[0].rds_port)
+      BD_NOMBRE  = module.data[0].db_name
+      BD_USUARIO = module.data[0].master_username
+    } :
+    # Sin RDS la API igual exige BD_CONTRASENA para arrancar; la conexión nunca se abre.
+    { BD_CONTRASENA = "sin-base-de-datos" }
+  )
+  api_secrets = var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {}
+
   common_tags = merge(
     {
       Project     = var.project
@@ -38,11 +55,22 @@ module "security" {
   tags          = local.common_tags
 }
 
+module "data" {
+  count  = var.enable_data ? 1 : 0
+  source = "../../modules/data"
+
+  name_prefix           = local.name_prefix
+  database_subnet_ids   = module.network.database_subnet_ids
+  rds_security_group_id = module.security.rds_security_group_id
+  tags                  = local.common_tags
+}
+
 module "iam" {
   source = "../../modules/iam"
 
   name_prefix   = local.name_prefix
   service_names = local.service_names
+  secret_arns   = var.enable_data ? [module.data[0].rds_master_secret_arn] : []
   tags          = local.common_tags
 }
 
@@ -50,7 +78,6 @@ module "ecr" {
   source = "../../modules/ecr"
 
   name_prefix           = local.name_prefix
-  service_names         = local.service_names
   image_retention_count = var.ecr_image_retention_count
   tags                  = local.common_tags
 }
@@ -74,7 +101,9 @@ module "ecs" {
   log_retention_days                 = var.log_retention_days
   kms_key_arn                        = module.monitoring.kms_key_arn
   aws_region                         = var.aws_region
-  container_image                    = var.container_image
+  container_image                    = "${module.ecr.repository_url}:${var.image_tag}"
+  container_environment              = local.api_environment
+  container_secrets                  = local.api_secrets
   execution_role_arn                 = module.iam.execution_role_arn
   task_role_arns                     = module.iam.task_role_arns
   app_subnet_ids                     = module.network.app_subnet_ids

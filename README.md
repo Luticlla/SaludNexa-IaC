@@ -35,6 +35,7 @@
 │       ├── ecr/
 │       ├── ecs/
 │       ├── alb/
+│       ├── data/
 │       └── monitoring/
 ├── README.md
 ├── .gitignore
@@ -45,12 +46,12 @@
 
 | Servicio | Ruta ALB | Puerto | CPU | Memoria | Mínimo | Máximo |
 | --- | --- | --- | --- | --- | --- | --- |
-| `citas-svc` | `/api/citas/*` | 80 | 512 | 1024 | 1 | 6 |
-| `usuarios-svc` | `/api/usuarios/*` | 80 | 512 | 1024 | 1 | 4 |
-| `pagos-svc` | `/api/pagos/*` | 80 | 512 | 1024 | 1 | 4 |
-| `teleconsulta-svc` | `/api/teleconsulta/*` | 80 | 512 | 1024 | 1 | 4 |
+| `citas-svc` | `/citas*` | 8000 | 512 | 1024 | 1 | 6 |
+| `usuarios-svc` | `/usuarios*`, `/medicos*`, `/especialidades`, `/regiones`, `/docs*` | 8000 | 512 | 1024 | 1 | 4 |
+| `pagos-svc` | `/pagos*` | 8000 | 512 | 1024 | 1 | 4 |
+| `teleconsulta-svc` | `/teleconsulta*` | 8000 | 512 | 1024 | 1 | 4 |
 
-Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y el puerto `80`.
+Los cuatro servicios usan la misma imagen de la API (repositorio ECR `saludnexa-dev/api`) en el puerto `8000`, con `/health` como health check del ALB.
 
 ## Variables
 
@@ -66,11 +67,12 @@ Los cuatro servicios usan la imagen `public.ecr.aws/nginx/nginx:1.27-alpine` y e
 | `database_subnet_cidrs` | `object` | `{ a = "10.0.21.0/24", b = "10.0.22.0/24" }` | CIDR de las subredes privadas de datos (RDS), una por zona y sin salida a internet. |
 | `nat_gateway_per_az` | `bool` | `false` | `true`: un NAT por zona (alta disponibilidad). `false`: un solo NAT (más barato). |
 | `enable_interface_endpoints` | `bool` | `false` | Crea los VPC endpoints de interfaz de SNS, SQS y Secrets Manager (cobran por hora). Los de S3 y DynamoDB (gateway, gratuitos) se crean siempre. |
-| `services` | `map(object)` | 4 servicios | Puerto, ruta, CPU, memoria y límites de autoescalado por servicio. |
-| `container_image` | `string` | `"public.ecr.aws/nginx/nginx:1.27-alpine"` | Imagen usada por todas las task definitions. |
+| `enable_data` | `bool` | `false` | Crea RDS PostgreSQL 18 y las tablas de DynamoDB del chat y de prioridad de citas. RDS cobra por hora y tarda unos 10 minutos. |
+| `services` | `map(object)` | 4 servicios | Puerto (8000), rutas del ALB (hasta 5), CPU, memoria y límites de autoescalado por servicio. |
+| `image_tag` | `string` | obligatorio | Tag de la imagen de la API en el repositorio ECR `saludnexa-dev/api`; los 4 servicios usan la misma. El workflow pasa el SHA del commit; para `destroy` sirve cualquier valor. |
 | `certificate_arn` | `string` | `""` | ARN ACM para HTTPS; si está vacío se crea HTTP 80 solo para pruebas. |
-| `health_check_path` | `string` | `"/"` | Ruta de health check del ALB. |
-| `health_check_matcher` | `string` | `"200-399"` | Códigos HTTP considerados sanos. |
+| `health_check_path` | `string` | `"/health"` | Ruta de health check del ALB. |
+| `health_check_matcher` | `string` | `"200"` | Códigos HTTP considerados sanos. |
 | `log_retention_days` | `number` | `14` | Retención de los log groups de CloudWatch. |
 | `ecr_image_retention_count` | `number` | `10` | Imágenes conservadas por el lifecycle de ECR. |
 | `deployment_minimum_healthy_percent` | `number` | `100` | Porcentaje mínimo sano durante despliegues ECS. |
@@ -159,7 +161,7 @@ El repositorio se despliega con GitHub Actions usando OpenID Connect: el workflo
 Flujo de trabajo:
 
 1. Un pull request hacia `development` ejecuta `validacion-pull-requests.yml`: `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`. No asume ningún rol de AWS.
-2. Un push a `development` ejecuta `despliegue-development.yml`: asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET` y `TF_STATE_REGION`, con bloqueo del estado, valida, genera el plan y lo aplica. `concurrency` impide que dos despliegues corran a la vez.
+2. Un push a `development` (o *Run workflow* en Actions) ejecuta `despliegue-development.yml`, que espera la aprobación del ambiente `dev`. Luego asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET` y `TF_STATE_REGION`, con bloqueo del estado, y valida. Crea primero el repositorio de ECR, construye y sube la imagen de la API con el SHA del commit como tag (si ya existe, no la vuelve a subir), y después genera el plan y lo aplica con `image_tag` igual a ese SHA. `concurrency` impide que dos despliegues corran a la vez.
 
 ## Costo y limpieza
 

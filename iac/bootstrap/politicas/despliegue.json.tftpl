@@ -76,6 +76,28 @@
       "Resource": "arn:aws:sns:${region}:${account_id}:${prefix}-*"
     },
     {
+      "Sid": "BaseDeDatosRds",
+      "Effect": "Allow",
+      "Action": "rds:*",
+      "Resource": [
+        "arn:aws:rds:${region}:${account_id}:db:${prefix}-*",
+        "arn:aws:rds:${region}:${account_id}:subgrp:${prefix}-*",
+        "arn:aws:rds:${region}:${account_id}:snapshot:${prefix}-*"
+      ]
+    },
+    {
+      "Sid": "SecretoDeRdsAdministrado",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:CreateSecret", "secretsmanager:TagResource"],
+      "Resource": "arn:aws:secretsmanager:${region}:${account_id}:secret:rds!db-*"
+    },
+    {
+      "Sid": "TablasDynamoDB",
+      "Effect": "Allow",
+      "Action": "dynamodb:*",
+      "Resource": "arn:aws:dynamodb:${region}:${account_id}:table/${prefix}-*"
+    },
+    {
       "Sid": "CrearClaveKmsEtiquetada",
       "Effect": "Allow",
       "Action": ["kms:CreateKey", "kms:TagResource"],
@@ -126,7 +148,7 @@
       "Resource": "*",
       "Condition": {
         "StringEquals": {
-          "iam:AWSServiceName": ["ecs.amazonaws.com", "elasticloadbalancing.amazonaws.com", "ecs.application-autoscaling.amazonaws.com"]
+          "iam:AWSServiceName": ["ecs.amazonaws.com", "elasticloadbalancing.amazonaws.com", "ecs.application-autoscaling.amazonaws.com", "rds.amazonaws.com"]
         }
       }
     },

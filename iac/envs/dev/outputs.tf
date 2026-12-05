@@ -73,19 +73,14 @@ output "task_role_names" {
   value       = module.iam.task_role_names
 }
 
-output "ecr_repository_urls" {
-  description = "URLs of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_urls
+output "ecr_repository_url" {
+  description = "URL del repositorio de la imagen de la API."
+  value       = module.ecr.repository_url
 }
 
-output "ecr_repository_arns" {
-  description = "ARNs of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_arns
-}
-
-output "ecr_repository_names" {
-  description = "Names of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_names
+output "ecr_repository_name" {
+  description = "Nombre del repositorio de la imagen de la API."
+  value       = module.ecr.repository_name
 }
 
 output "cluster_name" {
@@ -166,4 +161,14 @@ output "cpu_alarm_arns" {
 output "alb_5xx_alarm_arn" {
   description = "ARN of the ALB 5xx rate alarm."
   value       = module.alb.alb_5xx_alarm_arn
+}
+
+output "rds_address" {
+  description = "DNS de RDS (null si enable_data = false)."
+  value       = try(module.data[0].rds_address, null)
+}
+
+output "dynamodb_table_names" {
+  description = "Nombres de las tablas de DynamoDB (null si enable_data = false)."
+  value       = try(module.data[0].dynamodb_table_names, null)
 }

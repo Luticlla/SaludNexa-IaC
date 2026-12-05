@@ -82,11 +82,17 @@ variable "enable_interface_endpoints" {
   default     = false
 }
 
+variable "enable_data" {
+  description = "Crear RDS y las tablas de DynamoDB (RDS cobra por hora y tarda unos 10 minutos)."
+  type        = bool
+  default     = false
+}
+
 variable "services" {
-  description = "ECS services keyed by name, including container port, ALB route, Fargate size, and autoscaling bounds."
+  description = "ECS services keyed by name, including container port, ALB routes, Fargate size, and autoscaling bounds."
   type = map(object({
     port   = number
-    route  = string
+    routes = list(string)
     cpu    = number
     memory = number
     min    = number
@@ -94,32 +100,32 @@ variable "services" {
   }))
   default = {
     citas-svc = {
-      port   = 80
-      route  = "/api/citas/*"
+      port   = 8000
+      routes = ["/citas*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 6
     }
     usuarios-svc = {
-      port   = 80
-      route  = "/api/usuarios/*"
+      port   = 8000
+      routes = ["/usuarios*", "/medicos*", "/especialidades", "/regiones", "/docs*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 4
     }
     pagos-svc = {
-      port   = 80
-      route  = "/api/pagos/*"
+      port   = 8000
+      routes = ["/pagos*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 4
     }
     teleconsulta-svc = {
-      port   = 80
-      route  = "/api/teleconsulta/*"
+      port   = 8000
+      routes = ["/teleconsulta*"]
       cpu    = 512
       memory = 1024
       min    = 1
@@ -141,15 +147,20 @@ variable "services" {
   }
 
   validation {
-    condition     = length(distinct([for service in values(var.services) : service.route])) == length(var.services)
+    condition     = length(distinct(flatten([for service in values(var.services) : service.routes]))) == length(flatten([for service in values(var.services) : service.routes]))
     error_message = "Service routes must be unique."
+  }
+
+  validation {
+    # Límite del ALB: 5 valores por regla, y aquí hay una regla por servicio.
+    condition     = alltrue([for service in values(var.services) : length(service.routes) >= 1 && length(service.routes) <= 5])
+    error_message = "Each service needs between 1 and 5 routes."
   }
 }
 
-variable "container_image" {
-  description = "Placeholder image used by every ECS task definition until backend images are published."
+variable "image_tag" {
+  description = "Tag de la imagen de la API en ECR (el SHA del commit que sube el workflow)."
   type        = string
-  default     = "public.ecr.aws/nginx/nginx:1.27-alpine"
 }
 
 variable "certificate_arn" {
@@ -161,13 +172,13 @@ variable "certificate_arn" {
 variable "health_check_path" {
   description = "Path used by the ALB target group health checks."
   type        = string
-  default     = "/"
+  default     = "/health"
 }
 
 variable "health_check_matcher" {
   description = "HTTP status codes considered healthy by the ALB target groups."
   type        = string
-  default     = "200-399"
+  default     = "200"
 }
 
 variable "log_retention_days" {
