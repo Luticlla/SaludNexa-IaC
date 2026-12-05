@@ -29,10 +29,10 @@ variable "certificate_arn" {
 }
 
 variable "services" {
-  description = "ECS services keyed by name, including container port, ALB route, Fargate size, and autoscaling bounds."
+  description = "ECS services keyed by name, including container port, ALB routes, Fargate size, and autoscaling bounds."
   type = map(object({
     port   = number
-    route  = string
+    routes = list(string)
     cpu    = number
     memory = number
     min    = number

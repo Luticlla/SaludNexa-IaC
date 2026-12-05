@@ -79,7 +79,7 @@ resource "aws_lb_listener_rule" "this" {
 
   condition {
     path_pattern {
-      values = [each.value.route]
+      values = each.value.routes
     }
   }
 
