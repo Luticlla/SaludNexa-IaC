@@ -18,6 +18,7 @@
 │   │   ├── versions.tf
 │   │   ├── backend.hcl.example
 │   │   ├── politicas/despliegue.json.tftpl
+│   │   ├── politicas/despliegue-servicios.json.tftpl
 │   │   └── .terraform.lock.hcl
 │   ├── envs/dev/
 │   │   ├── main.tf
@@ -36,6 +37,8 @@
 │       ├── ecs/
 │       ├── alb/
 │       ├── data/
+│       ├── messaging/
+│       ├── realtime/
 │       └── monitoring/
 ├── README.md
 ├── .gitignore
@@ -68,6 +71,11 @@ Los cuatro servicios usan la misma imagen de la API (repositorio ECR `saludnexa-
 | `nat_gateway_per_az` | `bool` | `false` | `true`: un NAT por zona (alta disponibilidad). `false`: un solo NAT (más barato). |
 | `enable_interface_endpoints` | `bool` | `false` | Crea los VPC endpoints de interfaz de SNS, SQS y Secrets Manager (cobran por hora). Los de S3 y DynamoDB (gateway, gratuitos) se crean siempre. |
 | `enable_data` | `bool` | `false` | Crea RDS PostgreSQL 18 y las tablas de DynamoDB del chat y de prioridad de citas. RDS cobra por hora y tarda unos 10 minutos. |
+| `enable_messaging` | `bool` | `false` | Crea el tema SNS de eventos de cita, las colas SQS con DLQ, las Lambdas `notificar` y `priorizar`, el grupo de recordatorios de Scheduler y las identidades de SES. Requiere `enable_data`. |
+| `enable_realtime` | `bool` | `false` | Crea el chat (API Gateway WebSocket, Lambda y secreto que firma los pases) y da permiso de Chime a `teleconsulta-svc`. Requiere `enable_data`. |
+| `sender_email` | `string` | `""` | Remitente de los avisos por correo; SES le envía un correo de verificación. Vacío: no se envían correos. |
+| `test_emails` | `list(string)` | `[]` | Destinatarios a verificar en SES mientras esté en modo sandbox. |
+| `enable_sms` | `bool` | `false` | La Lambda `notificar` también envía SMS. |
 | `services` | `map(object)` | 4 servicios | Puerto (8000), rutas del ALB (hasta 5), CPU, memoria y límites de autoescalado por servicio. |
 | `image_tag` | `string` | obligatorio | Tag de la imagen de la API en el repositorio ECR `saludnexa-dev/api`; los 4 servicios usan la misma. El workflow pasa el SHA del commit; para `destroy` sirve cualquier valor. |
 | `certificate_arn` | `string` | `""` | ARN ACM para HTTPS; si está vacío se crea HTTP 80 solo para pruebas. |
@@ -105,7 +113,7 @@ Ambas configuraciones declaran `backend "s3" {}` y reciben los valores con `-bac
 
 - El bucket del estado, con `prevent_destroy`.
 - El proveedor OIDC de GitHub (se importa si ya existe) y el rol `saludnexa-github-deploy`, que solo puede asumir el ambiente `dev` de este repositorio (subject inmutable `repo:OWNER@ID/REPO@ID:environment:dev`).
-- La política `saludnexa-dev-despliegue` (`politicas/despliegue.json.tftpl`) con los permisos mínimos del rol. No usa `AdministratorAccess`.
+- Las políticas `saludnexa-dev-despliegue` (`politicas/despliegue.json.tftpl`: estado, red, cómputo, datos e IAM) y `saludnexa-dev-despliegue-servicios` (`politicas/despliegue-servicios.json.tftpl`: SQS, Lambda, Scheduler, SES, API Gateway y Secrets Manager) con los permisos mínimos del rol. Van en dos porque cada política administrada admite 6144 caracteres. No usa `AdministratorAccess`.
 - El grupo `saludnexa-equipo` para que el equipo pueda hacer `plan`.
 
 El provider solo opera en la cuenta de `aws_account_id`. La primera vez el bucket aún no existe, así que el estado empieza en local (`backend_override.tf`, ignorado por Git) y luego se migra al bucket:
@@ -124,7 +132,7 @@ rm terraform.tfstate terraform.tfstate.backup
 terraform output
 ```
 
-Las salidas son los valores de las variables del ambiente `dev` en GitHub. Cada servicio nuevo que se agregue a `iac/envs/dev` obliga a ampliar `politicas/despliegue.json.tftpl` en el mismo cambio y a volver a aplicar el bootstrap.
+Las salidas son los valores de las variables del ambiente `dev` en GitHub. Cada servicio nuevo que se agregue a `iac/envs/dev` obliga a ampliar la política que corresponda en `politicas/` en el mismo cambio y a volver a aplicar el bootstrap.
 
 ## Trabajo en equipo
 

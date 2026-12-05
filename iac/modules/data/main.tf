@@ -54,6 +54,22 @@ resource "aws_dynamodb_table" "chat_connections" {
     type = "S"
   }
 
+  attribute {
+    name = "citaId"
+    type = "S"
+  }
+
+  # El chat reparte cada mensaje a las conexiones de una cita: sin este índice tendría que leer toda la tabla.
+  global_secondary_index {
+    name            = "por_cita"
+    projection_type = "ALL"
+
+    key_schema {
+      attribute_name = "citaId"
+      key_type       = "HASH"
+    }
+  }
+
   ttl {
     attribute_name = "expira_en"
     enabled        = true

@@ -1,0 +1,64 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ColasSqs",
+      "Effect": "Allow",
+      "Action": "sqs:*",
+      "Resource": "arn:aws:sqs:${region}:${account_id}:${prefix}-*"
+    },
+    {
+      "Sid": "FuncionesLambda",
+      "Effect": "Allow",
+      "Action": "lambda:*",
+      "Resource": "arn:aws:lambda:${region}:${account_id}:function:${prefix}-*"
+    },
+    {
+      "Sid": "DisparadoresLambdaDesdeSqs",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateEventSourceMapping", "lambda:GetEventSourceMapping", "lambda:UpdateEventSourceMapping",
+        "lambda:DeleteEventSourceMapping", "lambda:ListTags", "lambda:TagResource", "lambda:UntagResource"
+      ],
+      "Resource": "arn:aws:lambda:${region}:${account_id}:event-source-mapping:*"
+    },
+    {
+      "Sid": "GrupoDeRecordatorios",
+      "Effect": "Allow",
+      "Action": "scheduler:*",
+      "Resource": "arn:aws:scheduler:${region}:${account_id}:schedule-group/${prefix}-*"
+    },
+    {
+      "Sid": "IdentidadesSes",
+      "Effect": "Allow",
+      "Action": [
+        "ses:CreateEmailIdentity", "ses:GetEmailIdentity", "ses:DeleteEmailIdentity",
+        "ses:TagResource", "ses:UntagResource", "ses:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:ses:${region}:${account_id}:identity/*"
+    },
+    {
+      "Sid": "ApiWebSocketDelChat",
+      "Effect": "Allow",
+      "Action": ["apigateway:GET", "apigateway:POST", "apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE"],
+      "Resource": [
+        "arn:aws:apigateway:${region}::/apis",
+        "arn:aws:apigateway:${region}::/apis/*",
+        "arn:aws:apigateway:${region}::/tags/*"
+      ]
+    },
+    {
+      "Sid": "SecretosDelProyecto",
+      "Effect": "Allow",
+      "Action": "secretsmanager:*",
+      "Resource": "arn:aws:secretsmanager:${region}:${account_id}:secret:${prefix}/*"
+    },
+    {
+      "Sid": "GenerarClaveAleatoria",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetRandomPassword",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    }
+  ]
+}

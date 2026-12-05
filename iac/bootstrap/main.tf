@@ -143,6 +143,17 @@ resource "aws_iam_policy" "deploy" {
   })))
 }
 
+# Una política administrada admite 6144 caracteres: los servicios de la aplicación van aparte.
+resource "aws_iam_policy" "deploy_services" {
+  name        = "${var.name_prefix}-despliegue-servicios"
+  description = "Permisos de Terraform para los servicios de la aplicación de ${var.name_prefix}."
+  policy = jsonencode(jsondecode(templatefile("${path.module}/politicas/despliegue-servicios.json.tftpl", {
+    account_id = var.aws_account_id
+    region     = var.aws_region
+    prefix     = var.name_prefix
+  })))
+}
+
 resource "aws_iam_role" "github_deploy" {
   name                 = "saludnexa-github-deploy"
   description          = "Rol que asume GitHub Actions (ambiente ${var.github_environment}) para desplegar SaludNexa."
@@ -153,6 +164,11 @@ resource "aws_iam_role" "github_deploy" {
 resource "aws_iam_role_policy_attachment" "github_deploy" {
   role       = aws_iam_role.github_deploy.name
   policy_arn = aws_iam_policy.deploy.arn
+}
+
+resource "aws_iam_role_policy_attachment" "github_deploy_services" {
+  role       = aws_iam_role.github_deploy.name
+  policy_arn = aws_iam_policy.deploy_services.arn
 }
 
 resource "aws_iam_group" "team" {

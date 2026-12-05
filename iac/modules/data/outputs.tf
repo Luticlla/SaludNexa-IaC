@@ -34,9 +34,9 @@ output "dynamodb_table_names" {
 
 output "dynamodb_table_arns" {
   description = "ARN de las tablas de DynamoDB."
-  value = [
-    aws_dynamodb_table.chat_connections.arn,
-    aws_dynamodb_table.chat_messages.arn,
-    aws_dynamodb_table.appointment_priority.arn,
-  ]
+  value = {
+    chat_connections     = aws_dynamodb_table.chat_connections.arn
+    chat_messages        = aws_dynamodb_table.chat_messages.arn
+    appointment_priority = aws_dynamodb_table.appointment_priority.arn
+  }
 }

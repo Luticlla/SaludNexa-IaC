@@ -5,9 +5,21 @@ locals {
   api_environment = merge(
     {
       ENTORNO    = var.environment
+      AWS_REGION = var.aws_region
       MODO_PAGOS = "simulado"
       BD_SSL     = "true"
     },
+    var.enable_messaging ? {
+      MODO_EVENTOS         = "sns"
+      SNS_TEMA_EVENTOS_ARN = module.messaging[0].events_topic_arn
+      MODO_RECORDATORIOS   = "scheduler"
+      SCHEDULER_GRUPO      = module.messaging[0].scheduler_group_name
+      SCHEDULER_ROL_ARN    = module.messaging[0].scheduler_role_arn
+    } : {},
+    var.enable_realtime ? {
+      MODO_CHIME = "chime"
+      CHAT_URL   = module.realtime[0].chat_url
+    } : {},
     var.enable_data ? {
       BD_HOST    = module.data[0].rds_address
       BD_PUERTO  = tostring(module.data[0].rds_port)
@@ -17,7 +29,10 @@ locals {
     # Sin RDS la API igual exige BD_CONTRASENA para arrancar; la conexión nunca se abre.
     { BD_CONTRASENA = "sin-base-de-datos" }
   )
-  api_secrets = var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {}
+  api_secrets = merge(
+    var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {},
+    var.enable_realtime ? { CHAT_SECRETO = module.realtime[0].chat_secret_arn } : {},
+  )
 
   common_tags = merge(
     {
@@ -65,13 +80,53 @@ module "data" {
   tags                  = local.common_tags
 }
 
+module "messaging" {
+  count  = var.enable_messaging ? 1 : 0
+  source = "../../modules/messaging"
+
+  name_prefix         = local.name_prefix
+  lambdas_path        = "${path.root}/../../../lambdas"
+  task_role_names     = [for name in ["citas-svc", "pagos-svc"] : module.iam.task_role_names[name]]
+  priority_table_name = module.data[0].dynamodb_table_names.appointment_priority
+  priority_table_arn  = module.data[0].dynamodb_table_arns.appointment_priority
+  sender_email        = var.sender_email
+  test_emails         = var.test_emails
+  enable_sms          = var.enable_sms
+  log_retention_days  = var.log_retention_days
+  kms_key_arn         = module.monitoring.kms_key_arn
+  alarm_actions       = concat(var.alarm_actions, [module.monitoring.sns_topic_arn])
+  tags                = local.common_tags
+}
+
+module "realtime" {
+  count  = var.enable_realtime ? 1 : 0
+  source = "../../modules/realtime"
+
+  name_prefix     = local.name_prefix
+  lambdas_path    = "${path.root}/../../../lambdas"
+  task_role_names = [module.iam.task_role_names["teleconsulta-svc"]]
+  chat_tables = {
+    connections_name = module.data[0].dynamodb_table_names.chat_connections
+    connections_arn  = module.data[0].dynamodb_table_arns.chat_connections
+    messages_name    = module.data[0].dynamodb_table_names.chat_messages
+    messages_arn     = module.data[0].dynamodb_table_arns.chat_messages
+  }
+  log_retention_days   = var.log_retention_days
+  kms_key_arn          = module.monitoring.kms_key_arn
+  secret_recovery_days = 0
+  tags                 = local.common_tags
+}
+
 module "iam" {
   source = "../../modules/iam"
 
   name_prefix   = local.name_prefix
   service_names = local.service_names
-  secret_arns   = var.enable_data ? [module.data[0].rds_master_secret_arn] : []
-  tags          = local.common_tags
+  secret_arns = concat(
+    var.enable_data ? [module.data[0].rds_master_secret_arn] : [],
+    var.enable_realtime ? [module.realtime[0].chat_secret_arn] : [],
+  )
+  tags = local.common_tags
 }
 
 module "ecr" {

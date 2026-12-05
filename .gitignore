@@ -31,3 +31,6 @@ result.xml
 credentials
 node_modules/
 dist/
+
+# ZIP de las Lambdas que arma Terraform
+.build/

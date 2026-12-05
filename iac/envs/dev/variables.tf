@@ -88,6 +88,46 @@ variable "enable_data" {
   default     = false
 }
 
+variable "enable_messaging" {
+  description = "Crear SNS, SQS, las Lambdas notificar y priorizar, Scheduler y SES. Requiere enable_data."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_messaging || var.enable_data
+    error_message = "enable_messaging necesita las tablas de DynamoDB: activa también enable_data."
+  }
+}
+
+variable "enable_realtime" {
+  description = "Crear el chat (API Gateway WebSocket y Lambda) y los permisos de Chime. Requiere enable_data."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_realtime || var.enable_data
+    error_message = "enable_realtime necesita las tablas de DynamoDB: activa también enable_data."
+  }
+}
+
+variable "sender_email" {
+  description = "Correo remitente de los avisos; SES le envía un correo de verificación. Vacío: no se envían correos."
+  type        = string
+  default     = ""
+}
+
+variable "test_emails" {
+  description = "Correos de destino a verificar en SES mientras esté en modo sandbox."
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_sms" {
+  description = "La Lambda notificar también envía SMS."
+  type        = bool
+  default     = false
+}
+
 variable "services" {
   description = "ECS services keyed by name, including container port, ALB routes, Fargate size, and autoscaling bounds."
   type = map(object({
