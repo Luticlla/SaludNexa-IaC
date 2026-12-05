@@ -22,7 +22,7 @@ data "aws_iam_policy_document" "kms" {
 
     principals {
       type        = "Service"
-      identifiers = ["logs.${data.aws_region.current.name}.amazonaws.com"]
+      identifiers = ["logs.${data.aws_region.current.region}.amazonaws.com"]
     }
 
     actions = [
@@ -38,7 +38,7 @@ data "aws_iam_policy_document" "kms" {
     condition {
       test     = "ArnLike"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:log-group:*"]
+      values   = ["arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:*"]
     }
   }
 
@@ -107,7 +107,7 @@ resource "aws_cloudwatch_dashboard" "operations" {
 
         properties = {
           title   = "CPU por servicio (ECS)"
-          region  = data.aws_region.current.name
+          region  = data.aws_region.current.region
           view    = "timeSeries"
           stat    = "Average"
           period  = 300
@@ -124,7 +124,7 @@ resource "aws_cloudwatch_dashboard" "operations" {
 
         properties = {
           title   = "Tareas en ejecución (Container Insights)"
-          region  = data.aws_region.current.name
+          region  = data.aws_region.current.region
           view    = "timeSeries"
           stat    = "Average"
           period  = 300
@@ -140,7 +140,7 @@ resource "aws_cloudwatch_dashboard" "operations" {
 
         properties = {
           title   = "Peticiones al ALB"
-          region  = data.aws_region.current.name
+          region  = data.aws_region.current.region
           view    = "timeSeries"
           period  = 300
           metrics = [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", var.alb_arn_suffix, { stat = "Sum" }]]
@@ -155,7 +155,7 @@ resource "aws_cloudwatch_dashboard" "operations" {
 
         properties = {
           title  = "Errores 5xx del ALB"
-          region = data.aws_region.current.name
+          region = data.aws_region.current.region
           view   = "timeSeries"
           period = 300
           metrics = [

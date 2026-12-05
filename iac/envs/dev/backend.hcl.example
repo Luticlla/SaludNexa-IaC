@@ -1,5 +1,5 @@
-bucket       = "REEMPLAZAR_POR_TU_BUCKET"
+bucket       = "saludnexa-bucket-dev"
 key          = "saludnexa/dev/terraform.tfstate"
-region       = "us-east-2"
+region       = "us-east-1"
 encrypt      = true
 use_lockfile = true

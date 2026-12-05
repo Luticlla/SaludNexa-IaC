@@ -1,0 +1,140 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EstadoListarPrefijo",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${state_bucket}",
+      "Condition": { "StringLike": { "s3:prefix": ["${state_prefix}/", "${state_prefix}/*"] } }
+    },
+    {
+      "Sid": "EstadoYBloqueo",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": [
+        "arn:aws:s3:::${state_bucket}/${state_key}",
+        "arn:aws:s3:::${state_bucket}/${state_lock}"
+      ]
+    },
+    {
+      "Sid": "RedSinInstancias",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*", "ec2:*Vpc*", "ec2:*Subnet*", "ec2:*InternetGateway*", "ec2:*NatGateway*",
+        "ec2:*Address*", "ec2:*Route*", "ec2:*SecurityGroup*", "ec2:*FlowLogs*", "ec2:CreateTags", "ec2:DeleteTags"
+      ],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "ComputoYBalanceador",
+      "Effect": "Allow",
+      "Action": ["ecs:*", "elasticloadbalancing:*", "application-autoscaling:*"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "LecturasSinRecurso",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:GetAuthorizationToken", "ecr:DescribeRepositories", "logs:DescribeLogGroups",
+        "cloudwatch:DescribeAlarms", "cloudwatch:ListDashboards", "sns:ListTopics", "kms:ListAliases"
+      ],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "RepositoriosEcr",
+      "Effect": "Allow",
+      "Action": "ecr:*",
+      "Resource": "arn:aws:ecr:${region}:${account_id}:repository/${prefix}/*"
+    },
+    {
+      "Sid": "LogGroups",
+      "Effect": "Allow",
+      "Action": "logs:*",
+      "Resource": [
+        "arn:aws:logs:${region}:${account_id}:log-group:/ecs/${prefix}/*",
+        "arn:aws:logs:${region}:${account_id}:log-group:/aws/vpc-flow-logs/${prefix}",
+        "arn:aws:logs:${region}:${account_id}:log-group:/aws/vpc-flow-logs/${prefix}:*"
+      ]
+    },
+    {
+      "Sid": "AlarmasYDashboard",
+      "Effect": "Allow",
+      "Action": "cloudwatch:*",
+      "Resource": [
+        "arn:aws:cloudwatch:${region}:${account_id}:alarm:${prefix}-*",
+        "arn:aws:cloudwatch::${account_id}:dashboard/${prefix}-*"
+      ]
+    },
+    {
+      "Sid": "TemaDeAlertas",
+      "Effect": "Allow",
+      "Action": "sns:*",
+      "Resource": "arn:aws:sns:${region}:${account_id}:${prefix}-*"
+    },
+    {
+      "Sid": "CrearClaveKmsEtiquetada",
+      "Effect": "Allow",
+      "Action": ["kms:CreateKey", "kms:TagResource"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestTag/Project": "SaludNexa", "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "UsarClavesKms",
+      "Effect": "Allow",
+      "Action": "kms:*",
+      "Resource": "arn:aws:kms:${region}:${account_id}:key/*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "AliasKms",
+      "Effect": "Allow",
+      "Action": ["kms:CreateAlias", "kms:DeleteAlias", "kms:UpdateAlias"],
+      "Resource": "arn:aws:kms:${region}:${account_id}:alias/${prefix}-*"
+    },
+    {
+      "Sid": "RolesDelProyecto",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy",
+        "iam:TagRole", "iam:UntagRole", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
+        "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole"
+      ],
+      "Resource": "arn:aws:iam::${account_id}:role/${prefix}-*"
+    },
+    {
+      "Sid": "PoliticaDeEjecucionEcs",
+      "Effect": "Allow",
+      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Resource": "arn:aws:iam::${account_id}:role/${prefix}-*",
+      "Condition": { "ArnEquals": { "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy" } }
+    },
+    {
+      "Sid": "PasarRolesSoloAServicios",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::${account_id}:role/${prefix}-*",
+      "Condition": { "StringEquals": { "iam:PassedToService": ["ecs-tasks.amazonaws.com", "vpc-flow-logs.amazonaws.com"] } }
+    },
+    {
+      "Sid": "RolesVinculadosAServicios",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": ["ecs.amazonaws.com", "elasticloadbalancing.amazonaws.com", "ecs.application-autoscaling.amazonaws.com"]
+        }
+      }
+    },
+    {
+      "Sid": "LeerPoliticasAdministradas",
+      "Effect": "Allow",
+      "Action": ["iam:GetPolicy", "iam:GetPolicyVersion"],
+      "Resource": "arn:aws:iam::aws:policy/*"
+    }
+  ]
+}
