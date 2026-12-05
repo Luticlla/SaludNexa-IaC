@@ -11,7 +11,7 @@ const ETIQUETA_PAGO = {
   reembolsado: "Reembolsado",
 };
 
-export default function MisCitas({ aviso, onAviso }) {
+export default function MisCitas({ aviso, onAviso, onEntrar }) {
   const { token, usuario } = useSesion();
   const esMedico = usuario.rol === "medico";
   const [citas, setCitas] = useState([]);
@@ -59,6 +59,8 @@ export default function MisCitas({ aviso, onAviso }) {
   const puedePagar = (c) => !esMedico && c.estado === "pendiente" && (c.pago_estado === null || c.pago_estado === "fallido");
   const puedeVerificar = (c) => !esMedico && c.estado === "pendiente" && c.pago_estado === "pendiente";
   const puedeCancelar = (c) => ["pendiente", "confirmada"].includes(c.estado);
+  // Si la sala aún no abre, la API responde con un mensaje claro.
+  const puedeEntrar = (c) => c.estado === "confirmada" && c.modalidad === "virtual";
 
   return (
     <section>
@@ -90,6 +92,11 @@ export default function MisCitas({ aviso, onAviso }) {
                 {c.pago_estado && <span className={`insignia pago-${c.pago_estado}`}>{ETIQUETA_PAGO[c.pago_estado]}</span>}
               </p>
               <div className="acciones">
+                {puedeEntrar(c) && (
+                  <button className="boton" onClick={() => onEntrar(c)}>
+                    Entrar a la consulta
+                  </button>
+                )}
                 {puedePagar(c) && <button className="boton" onClick={() => setPagando(c)}>Pagar S/ {c.tarifa.toFixed(2)}</button>}
                 {puedeVerificar(c) && <button className="boton secundario" onClick={() => verificarPago(c)}>Verificar pago</button>}
                 {puedeCancelar(c) && <button className="boton peligro" onClick={() => cancelar(c)}>Cancelar</button>}

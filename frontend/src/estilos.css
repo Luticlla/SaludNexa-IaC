@@ -71,3 +71,26 @@ input, select, textarea { font: inherit; padding: 0.5rem; border: 1px solid #cbd
   .cabecera { flex-direction: column; align-items: stretch; }
   .usuario { justify-content: space-between; }
 }
+
+.sala-cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.sala-cuerpo { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+.video { position: relative; background: #0f172a; border-radius: 12px; min-height: 360px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; overflow: hidden; }
+.video-simulado { text-align: center; padding: 1rem; gap: 0.5rem; }
+.video-simulado p { font-size: 1.5rem; }
+.video-otro { width: 100%; height: 100%; object-fit: cover; }
+.video-propio { position: absolute; right: 12px; bottom: 12px; width: 28%; border-radius: 8px; border: 2px solid white; }
+.video-estado { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,.6); padding: .3rem .6rem; border-radius: 6px; }
+.video-boton { position: absolute; left: 12px; bottom: 12px; }
+.chat { display: flex; flex-direction: column; min-height: 360px; max-height: 520px; }
+.chat-cabecera { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.punto { font-size: .8rem; color: var(--gris); }
+.punto::before { content: "●"; margin-right: .3rem; }
+.punto.conectado::before { color: #16a34a; }
+.punto.reconectando::before, .punto.conectando::before { color: #ca8a04; }
+.chat-mensajes { list-style: none; padding: 0; margin: 0; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; }
+.burbuja { background: #f1f5f9; border-radius: 10px; padding: .4rem .6rem; max-width: 85%; display: flex; flex-direction: column; }
+.burbuja.mia { background: #ccfbf1; align-self: flex-end; }
+.burbuja small { color: var(--gris); font-size: .75rem; }
+.chat-formulario { display: flex; gap: .5rem; margin-top: .5rem; }
+.chat-formulario input { flex: 1; }
+@media (max-width: 800px) { .sala-cuerpo { grid-template-columns: 1fr; } }

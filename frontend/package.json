@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=26" },
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,6 +13,7 @@
   },
   "dependencies": {
     "@mercadopago/sdk-react": "1.2.0",
+    "amazon-chime-sdk-js": "3.33.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -3,11 +3,13 @@ import { useSesion } from "./sesion.jsx";
 import Login from "./pantallas/Login.jsx";
 import Medicos from "./pantallas/Medicos.jsx";
 import MisCitas from "./pantallas/MisCitas.jsx";
+import Sala from "./pantallas/Sala.jsx";
 
 export default function App() {
   const { usuario, cargando, salir } = useSesion();
   const [vista, setVista] = useState("medicos");
   const [aviso, setAviso] = useState("");
+  const [sala, setSala] = useState(null);
 
   if (cargando) return <p className="centrado suave">Cargando...</p>;
   if (!usuario) return <Login />;
@@ -41,7 +43,7 @@ export default function App() {
         {usuario.rol === "gerencia" && (
           <p className="suave">El panel de reportes gerenciales se construye más adelante (Día 6).</p>
         )}
-        {esPaciente && vistaActual === "medicos" && (
+        {!sala && esPaciente && vistaActual === "medicos" && (
           <Medicos
             onReservada={() => {
               setAviso("Cita reservada. Para confirmarla, págala.");
@@ -49,7 +51,18 @@ export default function App() {
             }}
           />
         )}
-        {usuario.rol !== "gerencia" && vistaActual === "citas" && <MisCitas aviso={aviso} onAviso={setAviso} />}
+        {sala && (
+          <Sala
+            cita={sala}
+            onSalir={(mensaje) => {
+              setSala(null);
+              setAviso(mensaje);
+            }}
+          />
+        )}
+        {!sala && usuario.rol !== "gerencia" && vistaActual === "citas" && (
+          <MisCitas aviso={aviso} onAviso={setAviso} onEntrar={setSala} />
+        )}
       </main>
     </div>
   );
