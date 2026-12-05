@@ -1,3 +1,9 @@
+data "aws_secretsmanager_secret" "mercadopago" {
+  count = var.enable_mercadopago ? 1 : 0
+
+  name = "${lower(var.project)}/${var.environment}/mercadopago"
+}
+
 locals {
   name_prefix   = lower("${var.project}-${var.environment}")
   service_names = toset(keys(var.services))
@@ -6,9 +12,10 @@ locals {
     {
       ENTORNO    = var.environment
       AWS_REGION = var.aws_region
-      MODO_PAGOS = "simulado"
+      MODO_PAGOS = var.enable_mercadopago ? "mercadopago" : "simulado"
       BD_SSL     = "true"
     },
+    var.enable_mercadopago ? { MP_CREDENCIALES = "prueba" } : {},
     var.enable_messaging ? {
       MODO_EVENTOS         = "sns"
       SNS_TEMA_EVENTOS_ARN = module.messaging[0].events_topic_arn
@@ -32,6 +39,7 @@ locals {
   api_secrets = merge(
     var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {},
     var.enable_realtime ? { CHAT_SECRETO = module.realtime[0].chat_secret_arn } : {},
+    var.enable_mercadopago ? { MP_TOKEN_ACCESO = data.aws_secretsmanager_secret.mercadopago[0].arn } : {},
   )
 
   common_tags = merge(
@@ -117,6 +125,25 @@ module "realtime" {
   tags                 = local.common_tags
 }
 
+module "auth" {
+  count  = var.enable_auth ? 1 : 0
+  source = "../../modules/auth"
+
+  name_prefix = local.name_prefix
+  tags        = local.common_tags
+}
+
+module "edge" {
+  count  = var.enable_edge ? 1 : 0
+  source = "../../modules/edge"
+
+  name_prefix          = local.name_prefix
+  alb_dns_name         = module.alb.alb_dns_name
+  enable_waf           = var.enable_waf
+  bucket_force_destroy = true
+  tags                 = local.common_tags
+}
+
 module "iam" {
   source = "../../modules/iam"
 
@@ -125,6 +152,7 @@ module "iam" {
   secret_arns = concat(
     var.enable_data ? [module.data[0].rds_master_secret_arn] : [],
     var.enable_realtime ? [module.realtime[0].chat_secret_arn] : [],
+    var.enable_mercadopago ? [data.aws_secretsmanager_secret.mercadopago[0].arn] : [],
   )
   tags = local.common_tags
 }

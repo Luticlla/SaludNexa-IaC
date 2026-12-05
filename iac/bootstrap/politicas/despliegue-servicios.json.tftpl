@@ -59,6 +59,75 @@
       "Action": "secretsmanager:GetRandomPassword",
       "Resource": "*",
       "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "CrearGrupoDeUsuariosCognito",
+      "Effect": "Allow",
+      "Action": ["cognito-idp:CreateUserPool", "cognito-idp:TagResource"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "GruposDeUsuariosCognito",
+      "Effect": "Allow",
+      "Action": "cognito-idp:*",
+      "Resource": "arn:aws:cognito-idp:${region}:${account_id}:userpool/*"
+    },
+    {
+      "Sid": "RespaldosAwsBackup",
+      "Effect": "Allow",
+      "Action": "backup:*",
+      "Resource": [
+        "arn:aws:backup:${region}:${account_id}:backup-vault:${prefix}-*",
+        "arn:aws:backup:${region}:${account_id}:backup-plan:*"
+      ]
+    },
+    {
+      "Sid": "AlmacenDeLaBoveda",
+      "Effect": "Allow",
+      "Action": "backup-storage:MountCapsule",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "BucketDeLaPagina",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": ["arn:aws:s3:::${prefix}-web-*", "arn:aws:s3:::${prefix}-web-*/*"]
+    },
+    {
+      "Sid": "CloudFront",
+      "Effect": "Allow",
+      "Action": "cloudfront:*",
+      "Resource": [
+        "arn:aws:cloudfront::${account_id}:distribution/*",
+        "arn:aws:cloudfront::${account_id}:origin-access-control/*",
+        "arn:aws:cloudfront::${account_id}:function/${prefix}-*"
+      ]
+    },
+    {
+      "Sid": "PoliticasAdministradasDeCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:ListCachePolicies", "cloudfront:GetCachePolicy",
+        "cloudfront:ListOriginRequestPolicies", "cloudfront:GetOriginRequestPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "WafDeCloudFront",
+      "Effect": "Allow",
+      "Action": "wafv2:*",
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:${account_id}:global/webacl/${prefix}-waf/*",
+        "arn:aws:wafv2:us-east-1:${account_id}:global/managedruleset/*/*"
+      ]
+    },
+    {
+      "Sid": "VerSecretoDeMercadoPago",
+      "Effect": "Allow",
+      "Action": "secretsmanager:DescribeSecret",
+      "Resource": "${mercadopago_secret_arn}"
     }
   ]
 }

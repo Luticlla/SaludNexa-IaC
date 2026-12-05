@@ -39,6 +39,8 @@
 │       ├── data/
 │       ├── messaging/
 │       ├── realtime/
+│       ├── auth/
+│       ├── edge/
 │       └── monitoring/
 ├── README.md
 ├── .gitignore
@@ -71,8 +73,12 @@ Los cuatro servicios usan la misma imagen de la API (repositorio ECR `saludnexa-
 | `nat_gateway_per_az` | `bool` | `false` | `true`: un NAT por zona (alta disponibilidad). `false`: un solo NAT (más barato). |
 | `enable_interface_endpoints` | `bool` | `false` | Crea los VPC endpoints de interfaz de SNS, SQS y Secrets Manager (cobran por hora). Los de S3 y DynamoDB (gateway, gratuitos) se crean siempre. |
 | `enable_data` | `bool` | `false` | Crea RDS PostgreSQL 18 y las tablas de DynamoDB del chat y de prioridad de citas. RDS cobra por hora y tarda unos 10 minutos. |
+| `enable_mercadopago` | `bool` | `false` | Cobra con Mercado Pago (credenciales de prueba): la API recibe `MODO_PAGOS=mercadopago`, `MP_CREDENCIALES=prueba` y `MP_TOKEN_ACCESO` desde el secreto `saludnexa/dev/mercadopago` del bootstrap. Con `false`, pagos simulados. El token debe estar cargado antes de activarlo. |
 | `enable_messaging` | `bool` | `false` | Crea el tema SNS de eventos de cita, las colas SQS con DLQ, las Lambdas `notificar` y `priorizar`, el grupo de recordatorios de Scheduler y las identidades de SES. Requiere `enable_data`. |
 | `enable_realtime` | `bool` | `false` | Crea el chat (API Gateway WebSocket, Lambda y secreto que firma los pases) y da permiso de Chime a `teleconsulta-svc`. Requiere `enable_data`. |
+| `enable_auth` | `bool` | `false` | Crea Cognito (usuarios, cliente web y grupos `gerencia`, `medico` y `paciente`) y el plan diario de AWS Backup, que respalda lo que tenga la etiqueta `Backup = diario` (RDS). |
+| `enable_edge` | `bool` | `false` | Crea el bucket privado de la página, CloudFront (página en `/` y API en `/api/*`, con una función que quita `/api` antes de llegar al ALB) y el WAF si `enable_waf`. Sin dominio propio usa la dirección `*.cloudfront.net`. |
+| `enable_waf` | `bool` | `true` | Con `enable_edge`, crea el WAF con límite por IP y las reglas administradas de AWS. Tiene cuota mensual fija. |
 | `sender_email` | `string` | `""` | Remitente de los avisos por correo; SES le envía un correo de verificación. Vacío: no se envían correos. |
 | `test_emails` | `list(string)` | `[]` | Destinatarios a verificar en SES mientras esté en modo sandbox. |
 | `enable_sms` | `bool` | `false` | La Lambda `notificar` también envía SMS. |
@@ -113,8 +119,9 @@ Ambas configuraciones declaran `backend "s3" {}` y reciben los valores con `-bac
 
 - El bucket del estado, con `prevent_destroy`.
 - El proveedor OIDC de GitHub (se importa si ya existe) y el rol `saludnexa-github-deploy`, que solo puede asumir el ambiente `dev` de este repositorio (subject inmutable `repo:OWNER@ID/REPO@ID:environment:dev`).
-- Las políticas `saludnexa-dev-despliegue` (`politicas/despliegue.json.tftpl`: estado, red, cómputo, datos e IAM) y `saludnexa-dev-despliegue-servicios` (`politicas/despliegue-servicios.json.tftpl`: SQS, Lambda, Scheduler, SES, API Gateway y Secrets Manager) con los permisos mínimos del rol. Van en dos porque cada política administrada admite 6144 caracteres. No usa `AdministratorAccess`.
-- El grupo `saludnexa-equipo` para que el equipo pueda hacer `plan`.
+- Las políticas `saludnexa-dev-despliegue` (`politicas/despliegue.json.tftpl`: estado, red, cómputo, datos e IAM) y `saludnexa-dev-despliegue-servicios` (`politicas/despliegue-servicios.json.tftpl`: SQS, Lambda, Scheduler, SES, API Gateway, Secrets Manager, Cognito, Backup, S3 de la página, CloudFront y WAF) con los permisos mínimos del rol. Van en dos porque cada política administrada admite 6144 caracteres. No usa `AdministratorAccess`.
+- El grupo `saludnexa-equipo` para que el equipo pueda hacer `plan`, con un `Deny` explícito sobre el valor del secreto de Mercado Pago.
+- El secreto `saludnexa/dev/mercadopago`, vacío. Vive aquí para que `terraform destroy` en `envs/dev` no lo borre (ver [Mercado Pago](#mercado-pago)).
 
 El provider solo opera en la cuenta de `aws_account_id`. La primera vez el bucket aún no existe, así que el estado empieza en local (`backend_override.tf`, ignorado por Git) y luego se migra al bucket:
 
@@ -134,6 +141,25 @@ terraform output
 
 Las salidas son los valores de las variables del ambiente `dev` en GitHub. Cada servicio nuevo que se agregue a `iac/envs/dev` obliga a ampliar la política que corresponda en `politicas/` en el mismo cambio y a volver a aplicar el bootstrap.
 
+## Mercado Pago
+
+El Access Token **de prueba** (en el [panel de Mercado Pago](https://www.mercadopago.com.pe/developers/panel/app), con el selector de entorno en **Prueba** → **Credenciales**) solo lo conoce el administrador. Nunca va en el repositorio, en `tfvars`, en GitHub ni en el estado de Terraform:
+
+1. El bootstrap crea el secreto `saludnexa/dev/mercadopago` sin valor.
+2. El administrador carga el token una sola vez desde su PC. Sobrevive a cada `destroy` de `envs/dev`:
+
+   ```bash
+   aws secretsmanager put-secret-value \
+     --secret-id saludnexa/dev/mercadopago \
+     --secret-string '<access-token-de-prueba>'
+   ```
+
+3. Con `enable_mercadopago = true`, `envs/dev` busca el secreto por nombre (solo su ARN) y ECS inyecta el valor en el contenedor como `MP_TOKEN_ACCESO`. Solo el rol de ejecución de ECS puede leerlo; el rol de GitHub solo puede describirlo y el grupo `saludnexa-equipo` tiene el acceso denegado.
+
+La API se niega a arrancar con `MP_CREDENCIALES=produccion` fuera de `ENTORNO=prod` o con un token `TEST-` marcado como producción. El prefijo actual (`APP_USR-`) es el mismo en prueba y producción, por eso el entorno se declara con `MP_CREDENCIALES`. La clave pública (`VITE_MP_CLAVE_PUBLICA`) no es secreta: va en el navegador y se puede compartir. En local, cada integrante usa sus propias credenciales de prueba en `.env`, o `MODO_PAGOS=simulado`.
+
+Si `enable_mercadopago` se activa antes de cargar el token, las tareas de ECS no arrancan (`ResourceInitializationError`).
+
 ## Trabajo en equipo
 
 Los cambios se despliegan desde GitHub Actions, nunca desde una PC: rama → pull request hacia `development` → aprobación del despliegue en el ambiente `dev`.
@@ -149,7 +175,7 @@ AWS_PROFILE=saludnexa terraform init -backend-config=backend.hcl
 AWS_PROFILE=saludnexa terraform plan
 ```
 
-El estado no se descarga: Terraform lo lee de S3 en cada `plan`. Desde el día 3 contendrá contraseñas, así que solo los integrantes que lo necesiten deben estar en el grupo.
+El estado no se descarga: Terraform lo lee de S3 en cada `plan`. No guarda contraseñas: RDS administra la suya en Secrets Manager, la clave del chat se escribe como valor de solo escritura y el token de Mercado Pago se inyecta por ARN. Aun así, solo los integrantes que lo necesiten deben estar en el grupo.
 
 ## Despliegue con GitHub Actions y OIDC
 
@@ -174,9 +200,46 @@ Flujo de trabajo:
 ## Costo y limpieza
 
 - El costo de mantener el stack encendido es aproximado y depende de la región y del uso: NAT Gateway, ALB, tareas Fargate y almacenamiento del estado son los conceptos que más pesan. No hay cifras fijas en este documento.
-- Ejecuta `terraform destroy` al terminar y crea un presupuesto de 1 USD en AWS Budgets para detectar consumos inesperados.
+- Cada pull request fusionado en `development` es un despliegue. Al terminar de probar, el administrador lo destruye desde su PC (el bootstrap, con el estado, el rol de GitHub y el secreto de Mercado Pago, no se toca):
+
+  ```bash
+  cd iac/envs/dev
+  terraform init -backend-config=backend.hcl
+  AWS_PROFILE=<perfil-administrador> terraform destroy -var image_tag=destruir
+  ```
+
+  RDS no guarda snapshot final y ECR, el bucket de la página, la bóveda de Backup y el secreto del chat se borran aunque tengan contenido, así que `destroy` no se traba. La clave KMS queda 7 días en borrado programado.
+- Crea un presupuesto en AWS Budgets con alerta por correo para detectar recursos que quedaron encendidos.
 - Se requiere una cuenta con permiso para crear roles IAM y con acceso a `us-east-1`. AWS Academy Learner Lab no sirve para este despliegue.
 - El estado vive en S3 y solo el rol de despliegue puede modificarlo; el bloqueo nativo evita ejecuciones simultáneas. Coordina quién aprueba despliegues y quién destruye.
+
+## Pendientes (días 5 a 7)
+
+Todo lo del día 4 está escrito, validado con `plan` y apagado. Lo que falta, en orden:
+
+**Día 5: API real con base de datos**
+- [ ] Administrador: aplicar el bootstrap (segunda política, secreto de Mercado Pago y `Deny` del equipo) y cargar el token de prueba.
+- [ ] Activar `enable_data` y, con el token cargado, `enable_mercadopago`.
+- [ ] Aplicar las migraciones de `backend/bd/migraciones/` en RDS, que está en una subred privada (por ejemplo, una tarea de ECS de una sola ejecución con `psql`). Las semillas de `backend/bd/semillas/` son solo para local.
+- [ ] Probar `/health/db` y el flujo de pagos con Mercado Pago de prueba: primero en local con `.env`, luego en AWS.
+
+**Día 6: integración**
+- [ ] Activar `enable_messaging`, `enable_realtime`, `enable_auth` y `enable_edge`; definir `sender_email` y `test_emails` y aceptar los correos de verificación de SES.
+- [ ] Login con Cognito en la API (`MODO_AUTENTICACION=cognito`) y en la página.
+- [ ] Compilar el frontend (`npm run build`; ya llama a la API en `/api`, el mismo origen) con `VITE_MODO_PAGOS=mercadopago` y la clave pública en `VITE_MP_CLAVE_PUBLICA`, subir `frontend/dist` con `aws s3 sync` al bucket `web_bucket_name` e invalidar la caché de CloudFront (`cloudfront_distribution_id`).
+- [ ] Webhook de Mercado Pago sobre la dirección pública (`public_url`), validando la firma según la documentación oficial.
+- [ ] Limitar el security group del ALB al prefijo administrado de CloudFront, para que nadie se salte el WAF entrando directo al ALB.
+- [ ] Probar la videollamada real con Chime y el chat por WebSocket entre dos navegadores.
+
+**Día 7: pruebas y cierre**
+- [ ] Prueba de carga: autoescalado, conexiones a RDS (tareas × tamaño del pool) y latencias.
+- [ ] Capturas para el informe.
+- [ ] `terraform destroy` de `envs/dev`.
+
+**Después del proyecto**
+- [ ] Migrar los pagos de la Payments API de Mercado Pago (`/v1/payments`, marcada como *legacy*: sigue funcionando y no tiene fecha de cierre) a la Orders API (`/v1/orders`), que además ofrece Yape y PagoEfectivo en Perú. Cambia `backend/src/mercadopago.js`, la conciliación y el webhook; las credenciales son las mismas.
+
+**Limitaciones conocidas:** sin dominio propio, CloudFront usa `*.cloudfront.net`, que no permite exigir TLS 1.2 como mínimo, y el tramo CloudFront → ALB va por HTTP.
 
 ## Alarmas
 

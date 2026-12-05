@@ -17,3 +17,8 @@ output "team_group_name" {
   description = "Grupo IAM al que se agregan los usuarios del equipo para hacer plan."
   value       = aws_iam_group.team.name
 }
+
+output "mercadopago_secret_name" {
+  description = "Secreto donde se carga el Access Token de Mercado Pago."
+  value       = aws_secretsmanager_secret.mercadopago.name
+}

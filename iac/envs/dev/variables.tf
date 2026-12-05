@@ -88,6 +88,12 @@ variable "enable_data" {
   default     = false
 }
 
+variable "enable_mercadopago" {
+  description = "Cobrar con Mercado Pago (credenciales de prueba) usando el token del secreto <proyecto>/<ambiente>/mercadopago del bootstrap. false: pagos simulados."
+  type        = bool
+  default     = false
+}
+
 variable "enable_messaging" {
   description = "Crear SNS, SQS, las Lambdas notificar y priorizar, Scheduler y SES. Requiere enable_data."
   type        = bool
@@ -108,6 +114,24 @@ variable "enable_realtime" {
     condition     = !var.enable_realtime || var.enable_data
     error_message = "enable_realtime necesita las tablas de DynamoDB: activa también enable_data."
   }
+}
+
+variable "enable_auth" {
+  description = "Crear Cognito (usuarios y grupos) y el plan diario de AWS Backup."
+  type        = bool
+  default     = false
+}
+
+variable "enable_edge" {
+  description = "Crear el bucket de la página, CloudFront (con la función que quita /api) y, si enable_waf, el WAF."
+  type        = bool
+  default     = false
+}
+
+variable "enable_waf" {
+  description = "Crear el WAF de CloudFront cuando enable_edge está activo (tiene cuota mensual fija)."
+  type        = bool
+  default     = true
 }
 
 variable "sender_email" {

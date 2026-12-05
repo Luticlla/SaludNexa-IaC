@@ -143,14 +143,21 @@ resource "aws_iam_policy" "deploy" {
   })))
 }
 
+# Vive en el bootstrap para sobrevivir al destroy de envs/dev; el token se carga a mano con put-secret-value.
+resource "aws_secretsmanager_secret" "mercadopago" {
+  name        = "${replace(var.name_prefix, "-", "/")}/mercadopago"
+  description = "Access Token de Mercado Pago que usa la API (MP_TOKEN_ACCESO)."
+}
+
 # Una política administrada admite 6144 caracteres: los servicios de la aplicación van aparte.
 resource "aws_iam_policy" "deploy_services" {
   name        = "${var.name_prefix}-despliegue-servicios"
   description = "Permisos de Terraform para los servicios de la aplicación de ${var.name_prefix}."
   policy = jsonencode(jsondecode(templatefile("${path.module}/politicas/despliegue-servicios.json.tftpl", {
-    account_id = var.aws_account_id
-    region     = var.aws_region
-    prefix     = var.name_prefix
+    account_id             = var.aws_account_id
+    region                 = var.aws_region
+    prefix                 = var.name_prefix
+    mercadopago_secret_arn = aws_secretsmanager_secret.mercadopago.arn
   })))
 }
 
@@ -187,6 +194,22 @@ data "aws_iam_policy_document" "team_state_lock" {
     actions   = ["s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.state.arn}/${local.state_lock}"]
   }
+}
+
+# ReadOnlyAccess no lee valores de secretos, pero el token no debe quedar al alcance del equipo ni por error.
+data "aws_iam_policy_document" "team_deny_mercadopago" {
+  statement {
+    sid       = "SinAccesoAlTokenDeMercadoPago"
+    effect    = "Deny"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret"]
+    resources = [aws_secretsmanager_secret.mercadopago.arn]
+  }
+}
+
+resource "aws_iam_group_policy" "team_deny_mercadopago" {
+  name   = "sin-token-de-mercadopago"
+  group  = aws_iam_group.team.name
+  policy = data.aws_iam_policy_document.team_deny_mercadopago.json
 }
 
 resource "aws_iam_group_policy" "team_state_lock" {

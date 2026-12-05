@@ -40,7 +40,8 @@ resource "aws_db_instance" "main" {
   apply_immediately         = true
 
   tags = merge(var.tags, {
-    Name = "${var.name_prefix}-postgres"
+    Name   = "${var.name_prefix}-postgres"
+    Backup = "diario"
   })
 }
 

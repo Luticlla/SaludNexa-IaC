@@ -172,3 +172,26 @@ output "dynamodb_table_names" {
   description = "Nombres de las tablas de DynamoDB (null si enable_data = false)."
   value       = try(module.data[0].dynamodb_table_names, null)
 }
+
+output "public_url" {
+  description = "Dirección pública de SaludNexa en CloudFront (página, y API en /api)."
+  value       = try(module.edge[0].url, null)
+}
+
+output "web_bucket_name" {
+  description = "Bucket donde se sube frontend/dist."
+  value       = try(module.edge[0].web_bucket_name, null)
+}
+
+output "cloudfront_distribution_id" {
+  description = "Id de la distribución de CloudFront."
+  value       = try(module.edge[0].distribution_id, null)
+}
+
+output "cognito" {
+  description = "Ids de Cognito para la API y la página."
+  value = try({
+    user_pool_id = module.auth[0].user_pool_id
+    client_id    = module.auth[0].user_pool_client_id
+  }, null)
+}
