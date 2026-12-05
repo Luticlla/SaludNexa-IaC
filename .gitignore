@@ -19,3 +19,11 @@ result.xml
 .DS_Store
 .idea/
 .vscode/
+
+# Secretos y dependencias de la aplicacion
+.env
+*.pem
+*.key
+credentials
+node_modules/
+dist/

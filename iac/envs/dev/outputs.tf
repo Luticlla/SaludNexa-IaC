@@ -23,9 +23,19 @@ output "app_subnet_ids" {
   value       = module.network.app_subnet_ids
 }
 
-output "nat_gateway_id" {
-  description = "ID of the NAT gateway used by private tasks."
-  value       = module.network.nat_gateway_id
+output "database_subnet_ids" {
+  description = "IDs de las subredes privadas de datos, donde irá RDS."
+  value       = module.network.database_subnet_ids
+}
+
+output "nat_gateway_ids" {
+  description = "IDs de los NAT gateways."
+  value       = module.network.nat_gateway_ids
+}
+
+output "nat_public_ips" {
+  description = "IPs públicas fijas de salida a internet (por ejemplo, si Mercado Pago pide una lista de IPs permitidas)."
+  value       = module.network.nat_public_ips
 }
 
 output "alb_security_group_id" {
@@ -36,6 +46,11 @@ output "alb_security_group_id" {
 output "tasks_security_group_id" {
   description = "ID of the security group attached to the ECS tasks."
   value       = module.security.tasks_security_group_id
+}
+
+output "rds_security_group_id" {
+  description = "ID del security group de RDS."
+  value       = module.security.rds_security_group_id
 }
 
 output "execution_role_arn" {

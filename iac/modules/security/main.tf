@@ -70,3 +70,43 @@ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
   ip_protocol       = "-1"
   tags              = var.tags
 }
+
+resource "aws_security_group" "rds" {
+  name        = "${var.name_prefix}-rds-sg"
+  description = "Base de datos PostgreSQL: solo acepta a las tareas de ECS."
+  vpc_id      = var.vpc_id
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-rds-sg"
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "rds_from_tasks" {
+  security_group_id            = aws_security_group.rds.id
+  description                  = "PostgreSQL desde las tareas de ECS."
+  referenced_security_group_id = aws_security_group.tasks.id
+  from_port                    = var.database_port
+  to_port                      = var.database_port
+  ip_protocol                  = "tcp"
+  tags                         = var.tags
+}
+
+resource "aws_security_group" "endpoints" {
+  name        = "${var.name_prefix}-endpoints-sg"
+  description = "VPC endpoints de interfaz: solo aceptan HTTPS desde las tareas de ECS."
+  vpc_id      = var.vpc_id
+
+  tags = merge(var.tags, {
+    Name = "${var.name_prefix}-endpoints-sg"
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_tasks" {
+  security_group_id            = aws_security_group.endpoints.id
+  description                  = "HTTPS desde las tareas de ECS."
+  referenced_security_group_id = aws_security_group.tasks.id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
+  tags                         = var.tags
+}
