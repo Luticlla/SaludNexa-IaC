@@ -6,6 +6,7 @@ import { openapi } from "./openapi.js";
 import { registroDePeticiones } from "./registro.js";
 import { rutasCitas } from "./rutas/citas.js";
 import { rutasMedicos } from "./rutas/medicos.js";
+import { rutasPagos } from "./rutas/pagos.js";
 import { rutasSalud } from "./rutas/salud.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
 
@@ -25,6 +26,7 @@ export function crearApp() {
   app.use(rutasUsuarios);
   app.use(rutasMedicos);
   app.use(rutasCitas);
+  app.use(rutasPagos);
 
   app.use(rutaNoEncontrada);
   app.use(manejarErrores);
