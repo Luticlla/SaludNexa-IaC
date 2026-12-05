@@ -1,0 +1,133 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ColasSqs",
+      "Effect": "Allow",
+      "Action": "sqs:*",
+      "Resource": "arn:aws:sqs:${region}:${account_id}:${prefix}-*"
+    },
+    {
+      "Sid": "FuncionesLambda",
+      "Effect": "Allow",
+      "Action": "lambda:*",
+      "Resource": "arn:aws:lambda:${region}:${account_id}:function:${prefix}-*"
+    },
+    {
+      "Sid": "DisparadoresLambdaDesdeSqs",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateEventSourceMapping", "lambda:GetEventSourceMapping", "lambda:UpdateEventSourceMapping",
+        "lambda:DeleteEventSourceMapping", "lambda:ListTags", "lambda:TagResource", "lambda:UntagResource"
+      ],
+      "Resource": "arn:aws:lambda:${region}:${account_id}:event-source-mapping:*"
+    },
+    {
+      "Sid": "GrupoDeRecordatorios",
+      "Effect": "Allow",
+      "Action": "scheduler:*",
+      "Resource": "arn:aws:scheduler:${region}:${account_id}:schedule-group/${prefix}-*"
+    },
+    {
+      "Sid": "IdentidadesSes",
+      "Effect": "Allow",
+      "Action": [
+        "ses:CreateEmailIdentity", "ses:GetEmailIdentity", "ses:DeleteEmailIdentity",
+        "ses:TagResource", "ses:UntagResource", "ses:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:ses:${region}:${account_id}:identity/*"
+    },
+    {
+      "Sid": "ApiWebSocketDelChat",
+      "Effect": "Allow",
+      "Action": ["apigateway:GET", "apigateway:POST", "apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE"],
+      "Resource": [
+        "arn:aws:apigateway:${region}::/apis",
+        "arn:aws:apigateway:${region}::/apis/*",
+        "arn:aws:apigateway:${region}::/tags/*"
+      ]
+    },
+    {
+      "Sid": "SecretosDelProyecto",
+      "Effect": "Allow",
+      "Action": "secretsmanager:*",
+      "Resource": "arn:aws:secretsmanager:${region}:${account_id}:secret:${prefix}/*"
+    },
+    {
+      "Sid": "GenerarClaveAleatoria",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetRandomPassword",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "CrearGrupoDeUsuariosCognito",
+      "Effect": "Allow",
+      "Action": ["cognito-idp:CreateUserPool", "cognito-idp:TagResource"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "GruposDeUsuariosCognito",
+      "Effect": "Allow",
+      "Action": "cognito-idp:*",
+      "Resource": "arn:aws:cognito-idp:${region}:${account_id}:userpool/*"
+    },
+    {
+      "Sid": "RespaldosAwsBackup",
+      "Effect": "Allow",
+      "Action": "backup:*",
+      "Resource": [
+        "arn:aws:backup:${region}:${account_id}:backup-vault:${prefix}-*",
+        "arn:aws:backup:${region}:${account_id}:backup-plan:*"
+      ]
+    },
+    {
+      "Sid": "AlmacenDeLaBoveda",
+      "Effect": "Allow",
+      "Action": "backup-storage:MountCapsule",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }
+    },
+    {
+      "Sid": "BucketDeLaPagina",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": ["arn:aws:s3:::${prefix}-web-*", "arn:aws:s3:::${prefix}-web-*/*"]
+    },
+    {
+      "Sid": "CloudFront",
+      "Effect": "Allow",
+      "Action": "cloudfront:*",
+      "Resource": [
+        "arn:aws:cloudfront::${account_id}:distribution/*",
+        "arn:aws:cloudfront::${account_id}:origin-access-control/*",
+        "arn:aws:cloudfront::${account_id}:function/${prefix}-*"
+      ]
+    },
+    {
+      "Sid": "PoliticasAdministradasDeCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:ListCachePolicies", "cloudfront:GetCachePolicy",
+        "cloudfront:ListOriginRequestPolicies", "cloudfront:GetOriginRequestPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "WafDeCloudFront",
+      "Effect": "Allow",
+      "Action": "wafv2:*",
+      "Resource": [
+        "arn:aws:wafv2:us-east-1:${account_id}:global/webacl/${prefix}-waf/*",
+        "arn:aws:wafv2:us-east-1:${account_id}:global/managedruleset/*/*"
+      ]
+    },
+    {
+      "Sid": "VerSecretoDeMercadoPago",
+      "Effect": "Allow",
+      "Action": "secretsmanager:DescribeSecret",
+      "Resource": "${mercadopago_secret_arn}"
+    }
+  ]
+}

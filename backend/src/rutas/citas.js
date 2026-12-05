@@ -2,6 +2,8 @@ import { Router } from "express";
 import { requerirRol } from "../autenticacion.js";
 import { consultar, consultarUna } from "../bd.js";
 import { ErrorHttp } from "../errores.js";
+import { avisarCitaCancelada } from "../avisos.js";
+import { log } from "../registro.js";
 import { aFechaPeru, citaCrear, consultaFechaOpcional, idUuid, rangoDelDiaPeru, validar } from "../esquemas.js";
 
 export const rutasCitas = Router();
@@ -11,10 +13,13 @@ const HORARIO_OCUPADO = new Set(["23505", "23P01"]);
 const SELECT_CITA = `
   SELECT c.id, c.paciente_id, p.nombres AS paciente_nombre,
          c.medico_id, m.nombres AS medico_nombre,
-         c.inicio, c.fin, c.motivo, c.modalidad, c.estado
+         c.inicio, c.fin, c.motivo, c.modalidad, c.estado,
+         md.tarifa::float8 AS tarifa, pg.estado AS pago_estado
   FROM citas c
   JOIN usuarios p ON p.id = c.paciente_id
-  JOIN usuarios m ON m.id = c.medico_id`;
+  JOIN usuarios m ON m.id = c.medico_id
+  JOIN medicos md ON md.usuario_id = c.medico_id
+  LEFT JOIN pagos pg ON pg.cita_id = c.id`;
 
 async function buscarCita(id) {
   const cita = await consultarUna(`${SELECT_CITA} WHERE c.id = $1`, [id]);
@@ -77,26 +82,16 @@ rutasCitas.get("/citas", requerirRol("paciente", "medico"), async (req, res) => 
   );
 });
 
-rutasCitas.post("/citas/:id/confirmar", requerirRol("paciente"), async (req, res) => {
-  const id = validar(idUuid, req.params.id);
-  res.json(
-    await cambiarEstado(id, req.usuario, {
-      desde: ["pendiente"],
-      hacia: "confirmada",
-      columnasDueno: ["paciente_id"],
-      accion: "confirmar",
-    }),
-  );
-});
-
+// No hay ruta para confirmar: una cita solo se confirma cuando se aprueba su pago (rutas/pagos.js).
 rutasCitas.post("/citas/:id/cancelar", requerirRol("paciente", "medico"), async (req, res) => {
   const id = validar(idUuid, req.params.id);
-  res.json(
-    await cambiarEstado(id, req.usuario, {
-      desde: ["pendiente", "confirmada"],
-      hacia: "cancelada",
-      columnasDueno: ["paciente_id", "medico_id"],
-      accion: "cancelar",
-    }),
-  );
+  const cita = await cambiarEstado(id, req.usuario, {
+    desde: ["pendiente", "confirmada"],
+    hacia: "cancelada",
+    columnasDueno: ["paciente_id", "medico_id"],
+    accion: "cancelar",
+  });
+  if (cita.pago_estado === "pagado") log("error", "reembolso_pendiente", { cita_id: id });
+  await avisarCitaCancelada(id, req.usuario.id);
+  res.json(cita);
 });

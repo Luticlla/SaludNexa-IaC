@@ -1,11 +1,13 @@
 FROM node:26.13.1-slim
 
 ENV NODE_ENV=production
+ENV NODE_EXTRA_CA_CERTS=/srv/certificados/rds-global-bundle.pem
 WORKDIR /srv
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
+COPY certificados ./certificados
 COPY src ./src
 
 USER node

@@ -3,11 +3,6 @@ variable "name_prefix" {
   type        = string
 }
 
-variable "service_names" {
-  description = "Names of the ECS services that require an ECR repository."
-  type        = set(string)
-}
-
 variable "image_retention_count" {
   description = "Number of images kept by each repository lifecycle policy."
   type        = number

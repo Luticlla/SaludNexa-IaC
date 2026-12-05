@@ -47,9 +47,11 @@ resource "aws_ecs_task_definition" "this" {
 
   container_definitions = jsonencode([
     {
-      name      = each.key
-      image     = var.container_image
-      essential = true
+      name        = each.key
+      image       = var.container_image
+      essential   = true
+      environment = [for name, value in var.container_environment : { name = name, value = value }]
+      secrets     = [for name, arn in var.container_secrets : { name = name, valueFrom = arn }]
       portMappings = [
         {
           containerPort = each.value.port
@@ -95,6 +97,7 @@ resource "aws_ecs_service" "this" {
     container_port   = each.value.port
   }
 
+  health_check_grace_period_seconds  = 60
   deployment_minimum_healthy_percent = var.deployment_minimum_healthy_percent
   deployment_maximum_percent         = var.deployment_maximum_percent
 

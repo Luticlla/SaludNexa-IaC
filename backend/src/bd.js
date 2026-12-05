@@ -1,9 +1,11 @@
 import pg from "pg";
-import { BD } from "./configuracion.js";
+import { BD, BD_SSL } from "./configuracion.js";
 import { log } from "./registro.js";
 
 export const pool = new pg.Pool({
   ...BD,
+  // Verifica el certificado de RDS con la CA que la imagen carga en NODE_EXTRA_CA_CERTS.
+  ssl: BD_SSL,
   max: 10,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 30000,

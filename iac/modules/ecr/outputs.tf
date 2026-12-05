@@ -1,14 +1,14 @@
-output "repository_urls" {
-  description = "URLs of the ECR repositories keyed by service name."
-  value       = { for name, repository in aws_ecr_repository.this : name => repository.repository_url }
+output "repository_url" {
+  description = "URL del repositorio de la imagen de la API."
+  value       = aws_ecr_repository.this.repository_url
 }
 
-output "repository_arns" {
-  description = "ARNs of the ECR repositories keyed by service name."
-  value       = { for name, repository in aws_ecr_repository.this : name => repository.arn }
+output "repository_arn" {
+  description = "ARN del repositorio de la imagen de la API."
+  value       = aws_ecr_repository.this.arn
 }
 
-output "repository_names" {
-  description = "Names of the ECR repositories keyed by service name."
-  value       = { for name, repository in aws_ecr_repository.this : name => repository.name }
+output "repository_name" {
+  description = "Nombre del repositorio de la imagen de la API."
+  value       = aws_ecr_repository.this.name
 }

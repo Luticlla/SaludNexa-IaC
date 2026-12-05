@@ -1,6 +1,46 @@
+data "aws_secretsmanager_secret" "mercadopago" {
+  count = var.enable_mercadopago ? 1 : 0
+
+  name = "${lower(var.project)}/${var.environment}/mercadopago"
+}
+
 locals {
   name_prefix   = lower("${var.project}-${var.environment}")
   service_names = toset(keys(var.services))
+
+  api_environment = merge(
+    {
+      ENTORNO    = var.environment
+      AWS_REGION = var.aws_region
+      MODO_PAGOS = var.enable_mercadopago ? "mercadopago" : "simulado"
+      BD_SSL     = "true"
+    },
+    var.enable_mercadopago ? { MP_CREDENCIALES = "prueba" } : {},
+    var.enable_messaging ? {
+      MODO_EVENTOS         = "sns"
+      SNS_TEMA_EVENTOS_ARN = module.messaging[0].events_topic_arn
+      MODO_RECORDATORIOS   = "scheduler"
+      SCHEDULER_GRUPO      = module.messaging[0].scheduler_group_name
+      SCHEDULER_ROL_ARN    = module.messaging[0].scheduler_role_arn
+    } : {},
+    var.enable_realtime ? {
+      MODO_CHIME = "chime"
+      CHAT_URL   = module.realtime[0].chat_url
+    } : {},
+    var.enable_data ? {
+      BD_HOST    = module.data[0].rds_address
+      BD_PUERTO  = tostring(module.data[0].rds_port)
+      BD_NOMBRE  = module.data[0].db_name
+      BD_USUARIO = module.data[0].master_username
+    } :
+    # Sin RDS la API igual exige BD_CONTRASENA para arrancar; la conexión nunca se abre.
+    { BD_CONTRASENA = "sin-base-de-datos" }
+  )
+  api_secrets = merge(
+    var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {},
+    var.enable_realtime ? { CHAT_SECRETO = module.realtime[0].chat_secret_arn } : {},
+    var.enable_mercadopago ? { MP_TOKEN_ACCESO = data.aws_secretsmanager_secret.mercadopago[0].arn } : {},
+  )
 
   common_tags = merge(
     {
@@ -38,19 +78,89 @@ module "security" {
   tags          = local.common_tags
 }
 
+module "data" {
+  count  = var.enable_data ? 1 : 0
+  source = "../../modules/data"
+
+  name_prefix           = local.name_prefix
+  database_subnet_ids   = module.network.database_subnet_ids
+  rds_security_group_id = module.security.rds_security_group_id
+  tags                  = local.common_tags
+}
+
+module "messaging" {
+  count  = var.enable_messaging ? 1 : 0
+  source = "../../modules/messaging"
+
+  name_prefix         = local.name_prefix
+  lambdas_path        = "${path.root}/../../../lambdas"
+  task_role_names     = [for name in ["citas-svc", "pagos-svc"] : module.iam.task_role_names[name]]
+  priority_table_name = module.data[0].dynamodb_table_names.appointment_priority
+  priority_table_arn  = module.data[0].dynamodb_table_arns.appointment_priority
+  sender_email        = var.sender_email
+  test_emails         = var.test_emails
+  enable_sms          = var.enable_sms
+  log_retention_days  = var.log_retention_days
+  kms_key_arn         = module.monitoring.kms_key_arn
+  alarm_actions       = concat(var.alarm_actions, [module.monitoring.sns_topic_arn])
+  tags                = local.common_tags
+}
+
+module "realtime" {
+  count  = var.enable_realtime ? 1 : 0
+  source = "../../modules/realtime"
+
+  name_prefix     = local.name_prefix
+  lambdas_path    = "${path.root}/../../../lambdas"
+  task_role_names = [module.iam.task_role_names["teleconsulta-svc"]]
+  chat_tables = {
+    connections_name = module.data[0].dynamodb_table_names.chat_connections
+    connections_arn  = module.data[0].dynamodb_table_arns.chat_connections
+    messages_name    = module.data[0].dynamodb_table_names.chat_messages
+    messages_arn     = module.data[0].dynamodb_table_arns.chat_messages
+  }
+  log_retention_days   = var.log_retention_days
+  kms_key_arn          = module.monitoring.kms_key_arn
+  secret_recovery_days = 0
+  tags                 = local.common_tags
+}
+
+module "auth" {
+  count  = var.enable_auth ? 1 : 0
+  source = "../../modules/auth"
+
+  name_prefix = local.name_prefix
+  tags        = local.common_tags
+}
+
+module "edge" {
+  count  = var.enable_edge ? 1 : 0
+  source = "../../modules/edge"
+
+  name_prefix          = local.name_prefix
+  alb_dns_name         = module.alb.alb_dns_name
+  enable_waf           = var.enable_waf
+  bucket_force_destroy = true
+  tags                 = local.common_tags
+}
+
 module "iam" {
   source = "../../modules/iam"
 
   name_prefix   = local.name_prefix
   service_names = local.service_names
-  tags          = local.common_tags
+  secret_arns = concat(
+    var.enable_data ? [module.data[0].rds_master_secret_arn] : [],
+    var.enable_realtime ? [module.realtime[0].chat_secret_arn] : [],
+    var.enable_mercadopago ? [data.aws_secretsmanager_secret.mercadopago[0].arn] : [],
+  )
+  tags = local.common_tags
 }
 
 module "ecr" {
   source = "../../modules/ecr"
 
   name_prefix           = local.name_prefix
-  service_names         = local.service_names
   image_retention_count = var.ecr_image_retention_count
   tags                  = local.common_tags
 }
@@ -74,7 +184,9 @@ module "ecs" {
   log_retention_days                 = var.log_retention_days
   kms_key_arn                        = module.monitoring.kms_key_arn
   aws_region                         = var.aws_region
-  container_image                    = var.container_image
+  container_image                    = "${module.ecr.repository_url}:${var.image_tag}"
+  container_environment              = local.api_environment
+  container_secrets                  = local.api_secrets
   execution_role_arn                 = module.iam.execution_role_arn
   task_role_arns                     = module.iam.task_role_arns
   app_subnet_ids                     = module.network.app_subnet_ids

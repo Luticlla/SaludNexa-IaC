@@ -74,3 +74,11 @@ export const citaCrear = z.object({
   motivo: z.string().trim().max(500).nullish(),
   modalidad: z.enum(["virtual", "presencial"]).default("virtual"),
 });
+
+// Sin monto a propósito: lo pone el servidor desde la tarifa, para que nadie pague S/ 1 por una consulta.
+export const pagoCrear = z.object({
+  cita_id: z.guid("El cita_id no es válido"),
+  token: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, "El token de pago no es válido"),
+  payment_method_id: z.string().regex(/^[a-z0-9_]{2,30}$/, "El método de pago no es válido"),
+  installments: z.number().int().min(1).max(12).default(1),
+});

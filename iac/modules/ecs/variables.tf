@@ -4,10 +4,10 @@ variable "name_prefix" {
 }
 
 variable "services" {
-  description = "ECS services keyed by name, including container port, ALB route, Fargate size, and autoscaling bounds."
+  description = "ECS services keyed by name, including container port, ALB routes, Fargate size, and autoscaling bounds."
   type = map(object({
     port   = number
-    route  = string
+    routes = list(string)
     cpu    = number
     memory = number
     min    = number
@@ -33,6 +33,18 @@ variable "aws_region" {
 variable "container_image" {
   description = "Container image used by every task definition."
   type        = string
+}
+
+variable "container_environment" {
+  description = "Variables de entorno de la API, iguales en todos los servicios."
+  type        = map(string)
+  default     = {}
+}
+
+variable "container_secrets" {
+  description = "Variables de entorno que ECS lee de Secrets Manager (nombre => ARN, con clave JSON si aplica)."
+  type        = map(string)
+  default     = {}
 }
 
 variable "execution_role_arn" {

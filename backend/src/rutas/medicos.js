@@ -18,7 +18,7 @@ rutasMedicos.get("/medicos", autenticado, async (req, res) => {
   res.json(
     await consultar(
       `SELECT m.usuario_id, u.nombres, m.cmp, e.nombre AS especialidad,
-              r.nombre AS region, m.tarifa
+              r.nombre AS region, m.tarifa::float8 AS tarifa
        FROM medicos m
        JOIN usuarios u       ON u.id = m.usuario_id
        JOIN especialidades e ON e.id = m.especialidad_id
