@@ -12,6 +12,7 @@ services:
       - datos_bd:/var/lib/postgresql
       - ./backend/bd/migraciones/001_esquema.sql:/docker-entrypoint-initdb.d/001_esquema.sql:ro
       - ./backend/bd/migraciones/002_mercadopago.sql:/docker-entrypoint-initdb.d/002_mercadopago.sql:ro
+      - ./backend/bd/migraciones/003_teleconsultas.sql:/docker-entrypoint-initdb.d/003_teleconsultas.sql:ro
       - ./backend/bd/semillas/datos_demo.sql:/docker-entrypoint-initdb.d/999_datos_demo.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]

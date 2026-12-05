@@ -4,7 +4,7 @@ import { consultar, consultarUna, enTransaccion } from "../bd.js";
 import { PAGO_ESPERA_MIN } from "../configuracion.js";
 import { ErrorHttp } from "../errores.js";
 import { idUuid, pagoCrear, validar } from "../esquemas.js";
-import { publicarEventoSeguro } from "../eventos.js";
+import { avisarCitaConfirmada } from "../avisos.js";
 import {
   PagoRechazado,
   PasarelaMalConfigurada,
@@ -39,7 +39,7 @@ async function aplicarResultado({ pago, citaId, resultado }) {
     });
 
     if (efecto === "confirmada") {
-      await publicarEventoSeguro("cita.confirmada", { cita_id: citaId, pago_id: pago.id });
+      await avisarCitaConfirmada(citaId);
     } else if (efecto === "cita_no_confirmable") {
       log("error", "reembolso_pendiente", { cita_id: citaId, pasarela_pago_id: resultado.id });
       throw new ErrorHttp(409, "La cita se canceló mientras se procesaba el pago; se devolverá tu dinero");

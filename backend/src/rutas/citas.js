@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requerirRol } from "../autenticacion.js";
 import { consultar, consultarUna } from "../bd.js";
 import { ErrorHttp } from "../errores.js";
-import { publicarEventoSeguro } from "../eventos.js";
+import { avisarCitaCancelada } from "../avisos.js";
 import { log } from "../registro.js";
 import { aFechaPeru, citaCrear, consultaFechaOpcional, idUuid, rangoDelDiaPeru, validar } from "../esquemas.js";
 
@@ -92,6 +92,6 @@ rutasCitas.post("/citas/:id/cancelar", requerirRol("paciente", "medico"), async 
     accion: "cancelar",
   });
   if (cita.pago_estado === "pagado") log("error", "reembolso_pendiente", { cita_id: id });
-  await publicarEventoSeguro("cita.cancelada", { cita_id: id, cancelada_por: req.usuario.id });
+  await avisarCitaCancelada(id, req.usuario.id);
   res.json(cita);
 });

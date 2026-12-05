@@ -2,6 +2,8 @@ import { z } from "zod";
 
 z.config(z.locales.es());
 
+const CHAT_SECRETO_LOCAL = "secreto-local-solo-para-desarrollo";
+
 const esquema = z
   .object({
     ENTORNO: z.enum(["local", "dev", "prod"]).default("local"),
@@ -19,6 +21,20 @@ const esquema = z
     MP_URL_API: z.url().default("https://api.mercadopago.com"),
     MP_LIMITE_MS: z.coerce.number().int().min(500).max(30000).default(5000),
     PAGO_ESPERA_MIN: z.coerce.number().int().min(1).max(1440).default(10),
+    AWS_REGION: z.string().min(1).default("us-east-1"),
+    MODO_EVENTOS: z.enum(["log", "sns"]).default("log"),
+    SNS_TEMA_EVENTOS_ARN: z.string().default(""),
+    MODO_RECORDATORIOS: z.enum(["log", "scheduler"]).default("log"),
+    SCHEDULER_GRUPO: z.string().default(""),
+    SCHEDULER_ROL_ARN: z.string().default(""),
+    RECORDATORIO_HORAS_ANTES: z.coerce.number().int().min(1).max(168).default(24),
+    MODO_CHIME: z.enum(["simulado", "chime"]).default("simulado"),
+    CHIME_REGION_MEDIOS: z.string().min(1).default("sa-east-1"),
+    SALA_ABRE_MIN: z.coerce.number().int().min(0).max(120).default(15),
+    SALA_CIERRA_MIN: z.coerce.number().int().min(0).max(240).default(60),
+    CHAT_URL: z.string().regex(/^wss?:\/\//, "debe empezar con ws:// o wss://").default("ws://localhost:8081"),
+    CHAT_SECRETO: z.string().default(CHAT_SECRETO_LOCAL),
+    CHAT_TICKET_MIN: z.coerce.number().int().min(1).max(720).default(120),
   })
   // Con el modo local el token es el propio cognito_sub: fuera de la PC cualquiera podría suplantar a otro.
   .refine((c) => c.MODO_AUTENTICACION !== "local" || c.ENTORNO === "local", {
@@ -46,6 +62,30 @@ const esquema = z
   .refine((c) => !(c.MP_TOKEN_ACCESO.startsWith("TEST-") && c.MP_CREDENCIALES === "produccion"), {
     message: "un token TEST- es de prueba, no de producción",
     path: ["MP_CREDENCIALES"],
+  })
+  .refine((c) => c.MODO_EVENTOS !== "sns" || c.SNS_TEMA_EVENTOS_ARN, {
+    message: "es obligatorio con MODO_EVENTOS=sns",
+    path: ["SNS_TEMA_EVENTOS_ARN"],
+  })
+  .refine(
+    (c) => c.MODO_RECORDATORIOS !== "scheduler" || (c.SCHEDULER_GRUPO && c.SCHEDULER_ROL_ARN && c.SNS_TEMA_EVENTOS_ARN),
+    {
+      message: "MODO_RECORDATORIOS=scheduler necesita SCHEDULER_GRUPO, SCHEDULER_ROL_ARN y SNS_TEMA_EVENTOS_ARN",
+      path: ["MODO_RECORDATORIOS"],
+    },
+  )
+  .refine((c) => c.MODO_CHIME !== "simulado" || c.ENTORNO !== "prod", {
+    message: "MODO_CHIME=simulado está prohibido con ENTORNO=prod",
+    path: ["MODO_CHIME"],
+  })
+  // Con la clave local cualquiera podría firmar pases del chat.
+  .refine((c) => c.CHAT_SECRETO !== CHAT_SECRETO_LOCAL || c.ENTORNO !== "prod", {
+    message: "en ENTORNO=prod debe venir de Secrets Manager",
+    path: ["CHAT_SECRETO"],
+  })
+  .refine((c) => c.CHAT_SECRETO === CHAT_SECRETO_LOCAL || c.CHAT_SECRETO.length >= 32, {
+    message: "usa al menos 32 caracteres aleatorios",
+    path: ["CHAT_SECRETO"],
   });
 
 const resultado = esquema.safeParse(process.env);
@@ -73,3 +113,18 @@ export const MP_TOKEN_ACCESO = c.MP_TOKEN_ACCESO;
 export const MP_URL_API = c.MP_URL_API;
 export const MP_LIMITE_MS = c.MP_LIMITE_MS;
 export const PAGO_ESPERA_MIN = c.PAGO_ESPERA_MIN;
+
+export const AWS_REGION = c.AWS_REGION;
+export const MODO_EVENTOS = c.MODO_EVENTOS;
+export const SNS_TEMA_EVENTOS_ARN = c.SNS_TEMA_EVENTOS_ARN;
+export const MODO_RECORDATORIOS = c.MODO_RECORDATORIOS;
+export const SCHEDULER_GRUPO = c.SCHEDULER_GRUPO;
+export const SCHEDULER_ROL_ARN = c.SCHEDULER_ROL_ARN;
+export const RECORDATORIO_HORAS_ANTES = c.RECORDATORIO_HORAS_ANTES;
+export const MODO_CHIME = c.MODO_CHIME;
+export const CHIME_REGION_MEDIOS = c.CHIME_REGION_MEDIOS;
+export const SALA_ABRE_MIN = c.SALA_ABRE_MIN;
+export const SALA_CIERRA_MIN = c.SALA_CIERRA_MIN;
+export const CHAT_URL = c.CHAT_URL;
+export const CHAT_SECRETO = c.CHAT_SECRETO;
+export const CHAT_TICKET_MIN = c.CHAT_TICKET_MIN;

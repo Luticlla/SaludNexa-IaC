@@ -45,6 +45,7 @@ export const openapi = {
     { name: "Médicos y catálogos" },
     { name: "Citas" },
     { name: "Pagos" },
+    { name: "Teleconsulta" },
   ],
   paths: {
     "/health": {
@@ -227,6 +228,56 @@ export const openapi = {
           404: errores[404],
           422: errores[422],
           504: respuestaError("No se pudo consultar a la pasarela"),
+        },
+      },
+    },
+    "/teleconsulta/{citaId}/unirse": {
+      post: {
+        tags: ["Teleconsulta"],
+        summary: "Entra a la sala de una cita virtual confirmada (paciente o médico de la cita)",
+        description:
+          "Devuelve la reunión de Chime, el pase de asistente y el pase firmado del chat. La sala abre 15 minutos antes y cierra 60 minutos después de la cita.",
+        security: seguridad,
+        parameters: [{ name: "citaId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          200: {
+            description: "Datos para entrar a la sala",
+            content: json({
+              type: "object",
+              properties: {
+                reunion: { type: "object", description: "Objeto Meeting de Chime" },
+                asistente: { type: "object", description: "Objeto Attendee de Chime" },
+                chat: { type: "object", properties: { url: { type: "string" }, ticket: { type: "string" } } },
+              },
+            }),
+          },
+          401: errores[401],
+          403: errores[403],
+          404: errores[404],
+          409: respuestaError("La cita no es virtual, no está confirmada o la sala no está abierta"),
+          422: errores[422],
+        },
+      },
+    },
+    "/teleconsulta/{citaId}/finalizar": {
+      post: {
+        tags: ["Teleconsulta"],
+        summary: "Cierra la sala y marca la cita como atendida (solo el médico de la cita)",
+        security: seguridad,
+        parameters: [{ name: "citaId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          200: {
+            description: "Cita atendida",
+            content: json({
+              type: "object",
+              properties: { cita_id: { type: "string" }, estado: { type: "string", example: "atendida" } },
+            }),
+          },
+          401: errores[401],
+          403: errores[403],
+          404: errores[404],
+          409: errores[409],
+          422: errores[422],
         },
       },
     },
