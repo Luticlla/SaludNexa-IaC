@@ -1,0 +1,73 @@
+:root {
+  --verde: #0f766e;
+  --verde-oscuro: #115e59;
+  --gris: #64748b;
+  --borde: #e2e8f0;
+  --fondo: #f1f5f9;
+  --rojo: #b91c1c;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #0f172a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); }
+h1, h2, h3, p { margin: 0 0 0.5rem; }
+h2 { margin-top: 0.5rem; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--verde-oscuro); outline-offset: 2px; }
+.suave { color: var(--gris); }
+.centrado { text-align: center; padding: 2rem; }
+.precio { font-size: 1.25rem; font-weight: 700; color: var(--verde-oscuro); }
+
+.cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; background: white; border-bottom: 1px solid var(--borde); }
+.cabecera nav { display: flex; gap: 0.25rem; flex: 1; }
+.cabecera nav button { background: none; border: 0; padding: 0.5rem 0.75rem; border-radius: 6px; cursor: pointer; font: inherit; }
+.cabecera nav button.activa { background: #ccfbf1; color: var(--verde-oscuro); font-weight: 600; }
+.usuario { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+.contenido { max-width: 960px; margin: 0 auto; padding: 1.25rem; }
+
+.tarjeta { background: white; border: 1px solid var(--borde); border-radius: 10px; padding: 1rem; }
+.cuadricula { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tarjeta[data-estado="cancelada"] { opacity: 0.6; }
+
+.boton { background: var(--verde); color: white; border: 0; border-radius: 8px; padding: 0.55rem 1rem; font: inherit; cursor: pointer; }
+.boton:hover:not(:disabled) { background: var(--verde-oscuro); }
+.boton:disabled { opacity: 0.5; cursor: not-allowed; }
+.boton.secundario { background: white; color: var(--verde-oscuro); border: 1px solid var(--verde); }
+.boton.peligro { background: white; color: var(--rojo); border: 1px solid var(--rojo); }
+.acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+
+label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; margin-bottom: 0.75rem; }
+input, select, textarea { font: inherit; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; background: white; }
+.filtros { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+.filtros label { min-width: 200px; }
+.formulario { display: flex; flex-direction: column; }
+
+.login { max-width: 520px; margin: 0 auto; padding: 2rem 1rem; }
+.login h1 { color: var(--verde-oscuro); }
+.login .tarjeta { margin-top: 1rem; }
+.lista-botones { display: grid; gap: 0.5rem; }
+.lista-botones .boton { text-align: left; display: flex; justify-content: space-between; gap: 1rem; }
+
+.error { background: #fee2e2; color: var(--rojo); padding: 0.6rem 0.8rem; border-radius: 8px; }
+.aviso { background: #dcfce7; color: #166534; padding: 0.6rem 0.8rem; border-radius: 8px; }
+
+.insignia { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; margin-right: 0.4rem; background: #e2e8f0; }
+.insignia.confirmada, .insignia.pago-pagado { background: #dcfce7; color: #166534; }
+.insignia.pendiente, .insignia.pago-pendiente { background: #fef9c3; color: #854d0e; }
+.insignia.cancelada, .insignia.pago-fallido { background: #fee2e2; color: var(--rojo); }
+
+.fondo-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto; }
+.modal { background: white; border-radius: 12px; padding: 1.25rem; width: min(520px, 100%); max-height: 95vh; overflow-y: auto; }
+.etiqueta { font-size: 0.9rem; margin-bottom: 0.4rem; }
+.horarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 0.4rem; margin-bottom: 1rem; }
+.hora { padding: 0.4rem; border: 1px solid #cbd5e1; border-radius: 6px; background: white; cursor: pointer; font: inherit; }
+.hora:disabled { background: #f1f5f9; color: #94a3b8; text-decoration: line-through; cursor: not-allowed; }
+.hora.elegida { background: var(--verde); color: white; border-color: var(--verde); }
+.escenarios { border: 1px solid var(--borde); border-radius: 8px; margin: 0.75rem 0; }
+.opcion { flex-direction: row; align-items: flex-start; gap: 0.6rem; }
+.opcion span { display: flex; flex-direction: column; }
+.opcion small { color: var(--gris); }
+
+@media (max-width: 600px) {
+  .cabecera { flex-direction: column; align-items: stretch; }
+  .usuario { justify-content: space-between; }
+}
