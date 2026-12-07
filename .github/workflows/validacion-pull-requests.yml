@@ -54,3 +54,54 @@ jobs:
       - name: Ejecutar las pruebas
         working-directory: lambdas
         run: npm test
+
+  pruebas-backend:
+    name: Ejecutar las pruebas de la API con PostgreSQL
+    runs-on: ubuntu-latest
+    env:
+      BD_HOST: localhost
+      BD_PUERTO: "5432"
+      BD_NOMBRE: saludnexa
+      BD_USUARIO: saludnexa
+      BD_CONTRASENA: ci-${{ github.run_id }}
+      ENTORNO: local
+      MODO_AUTENTICACION: local
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: saludnexa
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+          POSTGRES_DB: saludnexa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U saludnexa -d saludnexa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Cargar el esquema y los datos demo
+        run: |
+          for f in backend/bd/migraciones/*.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U "$BD_USUARIO" -d "$BD_NOMBRE" < "$f"
+          done
+          docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U "$BD_USUARIO" -d "$BD_NOMBRE" < backend/bd/semillas/datos_demo.sql
+
+      - name: Instalar las dependencias
+        working-directory: backend
+        run: npm ci
+
+      - name: Ejecutar las pruebas
+        working-directory: backend
+        run: npm test
