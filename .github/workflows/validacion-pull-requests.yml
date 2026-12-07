@@ -33,6 +33,14 @@ jobs:
         working-directory: iac/envs/dev
         run: terraform validate
 
+      - name: Inicializar el bootstrap sin backend
+        working-directory: iac/bootstrap
+        run: terraform init -backend=false -input=false
+
+      - name: Validar la configuracion del bootstrap
+        working-directory: iac/bootstrap
+        run: terraform validate
+
   pruebas-lambdas:
     name: Ejecutar las pruebas de las Lambdas
     runs-on: ubuntu-latest
