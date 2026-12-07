@@ -129,3 +129,25 @@ jobs:
         env:
           VITE_MODO_PAGOS: simulado
         run: npm run build
+
+  auditar-dependencias:
+    name: Auditar las dependencias de npm
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        carpeta: [backend, lambdas, frontend]
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: ${{ matrix.carpeta }}/package-lock.json
+
+      - name: Auditar las dependencias
+        working-directory: ${{ matrix.carpeta }}
+        run: npm audit --audit-level=high
