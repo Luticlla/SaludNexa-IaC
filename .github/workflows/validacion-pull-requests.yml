@@ -32,3 +32,25 @@ jobs:
       - name: Validar la configuracion de Terraform
         working-directory: iac/envs/dev
         run: terraform validate
+
+  pruebas-lambdas:
+    name: Ejecutar las pruebas de las Lambdas
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: lambdas/package-lock.json
+
+      - name: Instalar las dependencias
+        working-directory: lambdas
+        run: npm ci
+
+      - name: Ejecutar las pruebas
+        working-directory: lambdas
+        run: npm test
