@@ -159,3 +159,27 @@ jobs:
       - name: Auditar las dependencias
         working-directory: ${{ matrix.carpeta }}
         run: npm audit --audit-level=high
+
+  checkov:
+    name: Analizar seguridad de Terraform con Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Analizar iac con Checkov
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
+        with:
+          directory: iac
+          framework: terraform
+          config_file: .checkov.yaml
+          soft_fail: true
+          output_format: cli,junitxml
+          output_file_path: console,result.xml
+
+      - name: Guardar el reporte de Checkov
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-checkov
+          path: result.xml
