@@ -1,0 +1,5 @@
+# Las excepciones por recurso van en el propio recurso (ver README).
+framework:
+  - terraform
+compact: true
+skip-check: []
