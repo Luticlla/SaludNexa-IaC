@@ -9,6 +9,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY certificados ./certificados
 COPY src ./src
+COPY bd ./bd
 
 USER node
 EXPOSE 8000
