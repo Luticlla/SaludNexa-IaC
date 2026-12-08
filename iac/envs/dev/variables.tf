@@ -97,7 +97,7 @@ variable "enable_mercadopago" {
 variable "enable_messaging" {
   description = "Crear SNS, SQS, las Lambdas notificar y priorizar, Scheduler y SES. Requiere enable_data."
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     condition     = !var.enable_messaging || var.enable_data
