@@ -159,7 +159,7 @@ resource "aws_iam_role_policy" "notify" {
       {
         Effect   = "Allow"
         Action   = "ses:SendEmail"
-        Resource = "*"
+        Resource = "arn:aws:ses:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:identity/*"
       },
       {
         # Los SMS se publican a un número, no a un tema: no hay ARN al cual limitarlo.
