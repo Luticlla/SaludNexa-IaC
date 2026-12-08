@@ -27,6 +27,7 @@ locals {
 }
 
 resource "aws_sns_topic" "events" {
+  # checkov:skip=CKV_AWS_26:En dev el topic solo transporta datos de prueba; antes de manejar datos reales de pacientes se cifrará con una clave KMS propia (kms_master_key_id)
   name = "${var.name_prefix}-eventos-cita"
 
   tags = merge(var.tags, {
