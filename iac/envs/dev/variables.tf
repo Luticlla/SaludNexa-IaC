@@ -85,7 +85,7 @@ variable "enable_interface_endpoints" {
 variable "enable_data" {
   description = "Crear RDS y las tablas de DynamoDB (RDS cobra por hora y tarda unos 10 minutos)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_mercadopago" {
