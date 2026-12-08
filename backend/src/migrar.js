@@ -38,7 +38,7 @@ export function ordenarMigraciones(archivos) {
 // Los .sql del repo ya incluyen BEGIN;/COMMIT;. Se limpian para que la migración
 // y su registro en migraciones_aplicadas compartan la misma transacción.
 export function quitarTransaccionExterna(sql) {
-  return sql.replace(/^\s*(?:BEGIN|COMMIT)\s*;\s*$/gim, "").trim();
+  return sql.replace(/^[ \t]*(?:BEGIN|COMMIT)[ \t]*;[ \t]*(?:\r?\n|$)/gim, "").trim();
 }
 
 export async function ejecutarEnTransaccion(cliente, trabajo) {
