@@ -21,6 +21,8 @@ jobs:
     environment: dev
     env:
       TF_VAR_image_tag: ${{ github.sha }}
+      TF_VAR_sender_email: ${{ vars.SENDER_EMAIL }}
+      TF_VAR_test_emails: ${{ vars.TEST_EMAILS || '[]' }}
     defaults:
       run:
         working-directory: iac/envs/dev
