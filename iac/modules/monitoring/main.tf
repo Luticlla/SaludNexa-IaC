@@ -3,6 +3,10 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 data "aws_iam_policy_document" "kms" {
+  # checkov:skip=CKV_AWS_109:En una política de clave KMS el recurso "*" se refiere a la propia clave; la sentencia de la raíz de la cuenta es la que AWS exige para administrarla
+  # checkov:skip=CKV_AWS_111:Los permisos de escritura se dan a la raíz de la cuenta y a los servicios de logs y alarmas de CloudWatch sobre esta única clave
+  # checkov:skip=CKV_AWS_356:En una política de clave KMS el recurso "*" se refiere a esta clave y no a otros recursos
+
   statement {
     sid    = "AdministracionCuenta"
     effect = "Allow"

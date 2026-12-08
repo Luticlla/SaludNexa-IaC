@@ -27,6 +27,7 @@ locals {
 }
 
 resource "aws_sns_topic" "events" {
+  # checkov:skip=CKV_AWS_26:En dev el topic solo transporta datos de prueba; antes de manejar datos reales de pacientes se cifrará con una clave KMS propia (kms_master_key_id)
   name = "${var.name_prefix}-eventos-cita"
 
   tags = merge(var.tags, {
@@ -128,6 +129,13 @@ resource "aws_iam_role_policy_attachment" "lambda_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+resource "aws_iam_role_policy_attachment" "lambda_xray" {
+  for_each = local.lambdas
+
+  role       = aws_iam_role.lambda[each.key].name
+  policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+}
+
 resource "aws_iam_role_policy" "read_queue" {
   for_each = local.lambdas
 
@@ -144,6 +152,9 @@ resource "aws_iam_role_policy" "read_queue" {
 }
 
 resource "aws_iam_role_policy" "notify" {
+  # checkov:skip=CKV_AWS_290:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
+  # checkov:skip=CKV_AWS_355:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
+
   name = "enviar-avisos"
   role = aws_iam_role.lambda["notificar"].id
   policy = jsonencode({
@@ -152,7 +163,7 @@ resource "aws_iam_role_policy" "notify" {
       {
         Effect   = "Allow"
         Action   = "ses:SendEmail"
-        Resource = "*"
+        Resource = "arn:aws:ses:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:identity/*"
       },
       {
         # Los SMS se publican a un número, no a un tema: no hay ARN al cual limitarlo.
@@ -192,6 +203,12 @@ resource "aws_cloudwatch_log_group" "lambda" {
 resource "aws_lambda_function" "this" {
   for_each = local.lambdas
 
+  # checkov:skip=CKV_AWS_116:Las Lambdas se invocan desde colas SQS con ReportBatchItemFailures y los mensajes fallidos van a la DLQ de la cola por su redrive_policy
+  # checkov:skip=CKV_AWS_117:Solo usan APIs públicas de servicios administrados de AWS; ponerlas en la VPC exigiría un NAT o endpoints con costo fijo mensual
+  # checkov:skip=CKV_AWS_173:Las variables de entorno solo llevan configuración (REMITENTE, ENVIAR_SMS, TABLA_PRIORIDAD), sin secretos ni datos de pacientes
+  # checkov:skip=CKV_AWS_115:La concurrencia ya está acotada en el origen con maximum_concurrency = 5 en cada aws_lambda_event_source_mapping
+  # checkov:skip=CKV_AWS_272:La firma de código requiere AWS Signer y un perfil de firma; el código se despliega desde el pipeline del repositorio
+
   function_name    = "${var.name_prefix}-${each.key}"
   role             = aws_iam_role.lambda[each.key].arn
   runtime          = "nodejs26.x"
@@ -205,7 +222,11 @@ resource "aws_lambda_function" "this" {
     variables = each.value.environment
   }
 
-  depends_on = [aws_cloudwatch_log_group.lambda, aws_iam_role_policy_attachment.lambda_logs]
+  tracing_config {
+    mode = "Active"
+  }
+
+  depends_on = [aws_cloudwatch_log_group.lambda, aws_iam_role_policy_attachment.lambda_logs, aws_iam_role_policy_attachment.lambda_xray]
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-${each.key}"
