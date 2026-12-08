@@ -7,6 +7,10 @@ locals {
 }
 
 resource "aws_s3_bucket" "state" {
+  # checkov:skip=CKV_AWS_145:El estado se cifra con AES256 administrado por S3; una clave KMS propia agrega costo y una dependencia para leer el estado, y se evaluará en producción
+  # checkov:skip=CKV2_AWS_62:Nadie consume eventos de este bucket: solo guarda el estado de Terraform y su bloqueo
+  # checkov:skip=CKV_AWS_144:El estado se protege con versionado y conserva 90 días las versiones anteriores; replicarlo a otra región duplicaría el costo en un entorno de pruebas
+  # checkov:skip=CKV_AWS_18:El bucket bloquea el acceso público y exige TLS; registrar el acceso exigiría otro bucket solo para logs
   bucket = var.state_bucket_name
 
   lifecycle {
@@ -57,6 +61,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
     status = "Enabled"
 
     filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
 
     noncurrent_version_expiration {
       noncurrent_days = 90
@@ -145,6 +153,8 @@ resource "aws_iam_policy" "deploy" {
 
 # Vive en el bootstrap para sobrevivir al destroy de envs/dev; el token se carga a mano con put-secret-value.
 resource "aws_secretsmanager_secret" "mercadopago" {
+  # checkov:skip=CKV_AWS_149:El secreto guarda un token de prueba y se cifra con la clave administrada por AWS; una clave KMS propia se evaluará al pasar a producción
+  # checkov:skip=CKV2_AWS_57:El administrador carga el token a mano con put-secret-value; la rotación automática exigiría una Lambda de rotación y no se justifica para un token de prueba
   name        = "${replace(var.name_prefix, "-", "/")}/mercadopago"
   description = "Access Token de Mercado Pago que usa la API (MP_TOKEN_ACCESO)."
 }
