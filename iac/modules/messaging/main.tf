@@ -151,6 +151,9 @@ resource "aws_iam_role_policy" "read_queue" {
 }
 
 resource "aws_iam_role_policy" "notify" {
+  # checkov:skip=CKV_AWS_290:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
+  # checkov:skip=CKV_AWS_355:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
+
   name = "enviar-avisos"
   role = aws_iam_role.lambda["notificar"].id
   policy = jsonencode({
