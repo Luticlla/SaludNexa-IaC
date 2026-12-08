@@ -32,3 +32,154 @@ jobs:
       - name: Validar la configuracion de Terraform
         working-directory: iac/envs/dev
         run: terraform validate
+
+      - name: Inicializar el bootstrap sin backend
+        working-directory: iac/bootstrap
+        run: terraform init -backend=false -input=false
+
+      - name: Validar la configuracion del bootstrap
+        working-directory: iac/bootstrap
+        run: terraform validate
+
+  pruebas-lambdas:
+    name: Ejecutar las pruebas de las Lambdas
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: lambdas/package-lock.json
+
+      - name: Instalar las dependencias
+        working-directory: lambdas
+        run: npm ci
+
+      - name: Ejecutar las pruebas
+        working-directory: lambdas
+        run: npm test
+
+  pruebas-backend:
+    name: Ejecutar las pruebas de la API con PostgreSQL
+    runs-on: ubuntu-latest
+    env:
+      BD_HOST: localhost
+      BD_PUERTO: "5432"
+      BD_NOMBRE: saludnexa
+      BD_USUARIO: saludnexa
+      BD_CONTRASENA: ci-${{ github.run_id }}
+      ENTORNO: local
+      MODO_AUTENTICACION: local
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: saludnexa
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+          POSTGRES_DB: saludnexa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U saludnexa -d saludnexa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Cargar el esquema y los datos demo
+        run: |
+          for f in backend/bd/migraciones/*.sql; do
+            docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U "$BD_USUARIO" -d "$BD_NOMBRE" < "$f"
+          done
+          docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U "$BD_USUARIO" -d "$BD_NOMBRE" < backend/bd/semillas/datos_demo.sql
+
+      - name: Instalar las dependencias
+        working-directory: backend
+        run: npm ci
+
+      - name: Ejecutar las pruebas
+        working-directory: backend
+        run: npm test
+
+  construir-frontend:
+    name: Construir la pagina
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar las dependencias
+        working-directory: frontend
+        run: npm ci
+
+      - name: Construir la pagina
+        working-directory: frontend
+        env:
+          VITE_MODO_PAGOS: simulado
+        run: npm run build
+
+  auditar-dependencias:
+    name: Auditar las dependencias de npm
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        carpeta: [backend, lambdas, frontend]
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: ${{ matrix.carpeta }}/package-lock.json
+
+      - name: Auditar las dependencias
+        working-directory: ${{ matrix.carpeta }}
+        run: npm audit --audit-level=high
+
+  checkov:
+    name: Analizar seguridad de Terraform con Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Analizar iac con Checkov
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
+        with:
+          directory: iac
+          framework: terraform
+          config_file: .checkov.yaml
+          soft_fail: true
+          output_format: cli,junitxml
+          output_file_path: console,result.xml
+
+      - name: Guardar el reporte de Checkov
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-checkov
+          path: result.xml

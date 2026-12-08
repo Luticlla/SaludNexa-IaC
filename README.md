@@ -194,8 +194,52 @@ El repositorio se despliega con GitHub Actions usando OpenID Connect: el workflo
 
 Flujo de trabajo:
 
-1. Un pull request hacia `development` ejecuta `validacion-pull-requests.yml`: `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`. No asume ningún rol de AWS.
+1. Un pull request hacia `development` ejecuta `validacion-pull-requests.yml`, que valida el formato y la sintaxis de Terraform, ejecuta las pruebas de las Lambdas y del backend, construye la página, audita las dependencias y analiza `iac` con Checkov. Ningún job asume un rol de AWS; el detalle está en [Comprobaciones de los pull requests](#comprobaciones-de-los-pull-requests).
 2. Un push a `development` (o *Run workflow* en Actions) ejecuta `despliegue-development.yml`, que espera la aprobación del ambiente `dev`. Luego asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET` y `TF_STATE_REGION`, con bloqueo del estado, y valida. Crea primero el repositorio de ECR, construye y sube la imagen de la API con el SHA del commit como tag (si ya existe, no la vuelve a subir), y después genera el plan y lo aplica con `image_tag` igual a ese SHA. `concurrency` impide que dos despliegues corran a la vez.
+
+## Comprobaciones de los pull requests
+
+Cada pull request hacia `development` ejecuta `.github/workflows/validacion-pull-requests.yml`. Ningún job asume un rol de AWS y todos trabajan con `permissions: contents: read`.
+
+| Job | Qué revisa | Cuándo falla |
+| --- | --- | --- |
+| `validar-terraform` | Formato con `terraform fmt -check -recursive` y `terraform validate` en `iac/envs/dev` y `iac/bootstrap`, sin backend | Un archivo sin formato o una configuración inválida |
+| `pruebas-lambdas` | `npm test` de `lambdas` con Node 26 | Alguna prueba de las Lambdas falla |
+| `pruebas-backend` | `npm test` de `backend` contra PostgreSQL 18.7 con el esquema y los datos demo cargados | Alguna prueba de la API falla o la base no responde |
+| `construir-frontend` | `npm run build` de `frontend` con `VITE_MODO_PAGOS=simulado` | Vite no puede construir la página |
+| `auditar-dependencias` | `npm audit --audit-level=high` en `backend`, `lambdas` y `frontend` | Alguna dependencia tiene una vulnerabilidad alta o crítica |
+| `checkov` | Checkov sobre `iac` con `.checkov.yaml` | Hoy no bloquea: `soft_fail` está activo y solo publica el reporte |
+
+Para ejecutarlo en local:
+
+```bash
+(cd lambdas && npm ci && npm test)
+(cd backend && npm ci && npm test)
+(cd frontend && npm ci && VITE_MODO_PAGOS=simulado npm run build)
+(cd backend && npm audit --audit-level=high)
+(cd lambdas && npm audit --audit-level=high)
+(cd frontend && npm audit --audit-level=high)
+```
+
+Las pruebas del backend necesitan PostgreSQL y un `.env` en la raíz; levántalo con `docker compose up -d bd`. Solo `modos-aws.test.mjs` usa la base; `ticket.test.mjs` no.
+
+Checkov, desde la raíz:
+
+```bash
+docker run --rm --volume "${PWD}:/repo" --workdir /repo bridgecrew/checkov:3.4.14 --directory iac --config-file .checkov.yaml --compact --quiet
+```
+
+Al abrir este PR el resultado era 376 controles aprobados y 74 fallos sin justificar.
+
+### Justificar un control de Checkov
+
+- Si el control no aplica a un recurso concreto, comenta sobre ese recurso con `# checkov:skip=CKV_AWS_xxx:motivo`. El motivo queda en el reporte y vale solo para ese recurso.
+- Si el control no aplica a ningún recurso del repositorio, agrégalo a `skip-check` en `.checkov.yaml` y explica el motivo en el PR.
+- En los controles aceptados para `dev`, el motivo debe decir qué haría falta en producción, por ejemplo activar un servicio o endurecer una política.
+
+### Reporte y bloqueo
+
+`soft_fail: true` deja que el PR pase aunque queden fallos; el reporte se descarga como artefacto `reporte-checkov` desde la ejecución del workflow. Cuando no queden fallos sin justificar, se quita `soft_fail` y el administrador agrega el job como check obligatorio del ruleset.
 
 ## Costo y limpieza
 
@@ -212,34 +256,6 @@ Flujo de trabajo:
 - Crea un presupuesto en AWS Budgets con alerta por correo para detectar recursos que quedaron encendidos.
 - Se requiere una cuenta con permiso para crear roles IAM y con acceso a `us-east-1`. AWS Academy Learner Lab no sirve para este despliegue.
 - El estado vive en S3 y solo el rol de despliegue puede modificarlo; el bloqueo nativo evita ejecuciones simultáneas. Coordina quién aprueba despliegues y quién destruye.
-
-## Pendientes (días 5 a 7)
-
-Todo lo del día 4 está escrito, validado con `plan` y apagado. Lo que falta, en orden:
-
-**Día 5: API real con base de datos**
-- [ ] Administrador: aplicar el bootstrap (segunda política, secreto de Mercado Pago y `Deny` del equipo) y cargar el token de prueba.
-- [ ] Activar `enable_data` y, con el token cargado, `enable_mercadopago`.
-- [ ] Aplicar las migraciones de `backend/bd/migraciones/` en RDS, que está en una subred privada (por ejemplo, una tarea de ECS de una sola ejecución con `psql`). Las semillas de `backend/bd/semillas/` son solo para local.
-- [ ] Probar `/health/db` y el flujo de pagos con Mercado Pago de prueba: primero en local con `.env`, luego en AWS.
-
-**Día 6: integración**
-- [ ] Activar `enable_messaging`, `enable_realtime`, `enable_auth` y `enable_edge`; definir `sender_email` y `test_emails` y aceptar los correos de verificación de SES.
-- [ ] Login con Cognito en la API (`MODO_AUTENTICACION=cognito`) y en la página.
-- [ ] Compilar el frontend (`npm run build`; ya llama a la API en `/api`, el mismo origen) con `VITE_MODO_PAGOS=mercadopago` y la clave pública en `VITE_MP_CLAVE_PUBLICA`, subir `frontend/dist` con `aws s3 sync` al bucket `web_bucket_name` e invalidar la caché de CloudFront (`cloudfront_distribution_id`).
-- [ ] Webhook de Mercado Pago sobre la dirección pública (`public_url`), validando la firma según la documentación oficial.
-- [ ] Limitar el security group del ALB al prefijo administrado de CloudFront, para que nadie se salte el WAF entrando directo al ALB.
-- [ ] Probar la videollamada real con Chime y el chat por WebSocket entre dos navegadores.
-
-**Día 7: pruebas y cierre**
-- [ ] Prueba de carga: autoescalado, conexiones a RDS (tareas × tamaño del pool) y latencias.
-- [ ] Capturas para el informe.
-- [ ] `terraform destroy` de `envs/dev`.
-
-**Después del proyecto**
-- [ ] Migrar los pagos de la Payments API de Mercado Pago (`/v1/payments`, marcada como *legacy*: sigue funcionando y no tiene fecha de cierre) a la Orders API (`/v1/orders`), que además ofrece Yape y PagoEfectivo en Perú. Cambia `backend/src/mercadopago.js`, la conciliación y el webhook; las credenciales son las mismas.
-
-**Limitaciones conocidas:** sin dominio propio, CloudFront usa `*.cloudfront.net`, que no permite exigir TLS 1.2 como mínimo, y el tramo CloudFront → ALB va por HTTP.
 
 ## Alarmas
 

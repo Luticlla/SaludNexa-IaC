@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --env-file-if-exists=../.env --test pruebas/"
+    "test": "node --env-file-if-exists=../.env --test pruebas/*.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-chime-sdk-meetings": "3.1185.0",
