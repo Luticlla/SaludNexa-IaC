@@ -8,6 +8,9 @@ locals {
 
 resource "aws_s3_bucket" "state" {
   # checkov:skip=CKV_AWS_145:El estado se cifra con AES256 administrado por S3; una clave KMS propia agrega costo y una dependencia para leer el estado, y se evaluará en producción
+  # checkov:skip=CKV2_AWS_62:Nadie consume eventos de este bucket: solo guarda el estado de Terraform y su bloqueo
+  # checkov:skip=CKV_AWS_144:El estado se protege con versionado y conserva 90 días las versiones anteriores; replicarlo a otra región duplicaría el costo en un entorno de pruebas
+  # checkov:skip=CKV_AWS_18:El bucket bloquea el acceso público y exige TLS; registrar el acceso exigiría otro bucket solo para logs
   bucket = var.state_bucket_name
 
   lifecycle {
