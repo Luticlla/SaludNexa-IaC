@@ -1,5 +1,7 @@
 node_modules/
 npm-debug.log
 .env
-bd/
+bd/*
+!bd/migraciones/
+!bd/semillas/
 pruebas/
