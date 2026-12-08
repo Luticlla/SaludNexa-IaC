@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
+    "migrar": "node --env-file-if-exists=../.env src/migrar.js",
     "test": "node --env-file-if-exists=../.env --test pruebas/*.test.mjs"
   },
   "dependencies": {
