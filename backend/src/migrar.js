@@ -123,8 +123,58 @@ export async function aplicarSemillas(cliente, rutaSemilla = RUTA_SEMILLA_DEFECT
   return true;
 }
 
+export function parsearMapaSubs(valorJson) {
+  if (!valorJson || !valorJson.trim()) {
+    throw new Error("Falta la variable USUARIOS_SUBS para --subs");
+  }
+  const mapa = JSON.parse(valorJson);
+  if (!mapa || typeof mapa !== "object" || Array.isArray(mapa)) {
+    throw new Error("USUARIOS_SUBS debe ser un objeto JSON { correo: sub }");
+  }
+  const entradas = Object.entries(mapa);
+  if (entradas.length === 0) {
+    throw new Error("USUARIOS_SUBS no contiene usuarios");
+  }
+  for (const [correo, sub] of entradas) {
+    if (!correo || typeof sub !== "string" || sub.length === 0 || sub.length > 64) {
+      throw new Error(`Entrada inválida en USUARIOS_SUBS para ${correo}`);
+    }
+  }
+  return mapa;
+}
+
+export async function actualizarSubs(cliente, mapaSubs) {
+  let actualizados = 0;
+  await ejecutarEnTransaccion(cliente, async () => {
+    for (const [correo, sub] of Object.entries(mapaSubs)) {
+      const res = await cliente.query(
+        `UPDATE usuarios
+            SET cognito_sub = $1
+          WHERE lower(correo) = lower($2)
+            AND cognito_sub IS DISTINCT FROM $1`,
+        [sub, correo],
+      );
+      if (res.rowCount > 0) {
+        log("info", "cognito_sub actualizado", { correo });
+        actualizados += 1;
+        continue;
+      }
+      const existe = await cliente.query(
+        "SELECT 1 FROM usuarios WHERE lower(correo) = lower($1)",
+        [correo],
+      );
+      if (existe.rowCount === 0) {
+        throw new Error(`No existe usuario en BD para el correo ${correo}`);
+      }
+      log("info", "cognito_sub ya estaba actualizado", { correo });
+    }
+  });
+  return { total: Object.keys(mapaSubs).length, actualizados };
+}
+
 export async function main(argv = process.argv.slice(2)) {
-  const { conSemillas } = parsearArgumentos(argv);
+  const { conSemillas, conSubs } = parsearArgumentos(argv);
+  const mapaSubs = conSubs ? parsearMapaSubs(process.env.USUARIOS_SUBS) : null;
   const { BD, BD_SSL } = await import("./configuracion.js");
   const cliente = new pg.Client({
     ...BD,
@@ -141,6 +191,10 @@ export async function main(argv = process.argv.slice(2)) {
       log("info", "Resumen de migraciones", resumen);
       if (conSemillas) {
         await aplicarSemillas(cliente);
+      }
+      if (mapaSubs) {
+        const resumenSubs = await actualizarSubs(cliente, mapaSubs);
+        log("info", "Resumen de subs actualizados", resumenSubs);
       }
     } finally {
       await cliente.query("SELECT pg_advisory_unlock($1)", [ID_BLOQUEO_MIGRACIONES]);
