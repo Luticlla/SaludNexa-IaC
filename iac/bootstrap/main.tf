@@ -153,6 +153,7 @@ resource "aws_iam_policy" "deploy" {
 
 # Vive en el bootstrap para sobrevivir al destroy de envs/dev; el token se carga a mano con put-secret-value.
 resource "aws_secretsmanager_secret" "mercadopago" {
+  # checkov:skip=CKV_AWS_149:El secreto guarda un token de prueba y se cifra con la clave administrada por AWS; una clave KMS propia se evaluará al pasar a producción
   name        = "${replace(var.name_prefix, "-", "/")}/mercadopago"
   description = "Access Token de Mercado Pago que usa la API (MP_TOKEN_ACCESO)."
 }
