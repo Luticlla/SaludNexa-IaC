@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ErrorApi } from "../api.js";
-import { iniciarSesion, mensajeCognito } from "../cognito.js";
+import { confirmarRegistro, iniciarSesion, mensajeCognito, reenviarCodigo, registrarse } from "../cognito.js";
 import { useSesion } from "../sesion.jsx";
 
 // Con Cognito: correo y contraseña. El rol no se elige aquí: sale de la tabla usuarios.
@@ -8,8 +8,9 @@ export default function LoginCognito() {
   const { entrar, registrar } = useSesion();
   const [paso, setPaso] = useState("entrar");
   const [error, setError] = useState("");
+  const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [form, setForm] = useState({ correo: "", clave: "", nombres: "", telefono: "" });
+  const [form, setForm] = useState({ correo: "", clave: "", nombres: "", telefono: "", codigo: "" });
   const [token, setToken] = useState("");
 
   const cambiar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
@@ -18,6 +19,7 @@ export default function LoginCognito() {
   const enviar = (accion) => async (evento) => {
     evento.preventDefault();
     setError("");
+    setAviso("");
     setOcupado(true);
     try {
       await accion();
@@ -39,8 +41,47 @@ export default function LoginCognito() {
     }
   }
 
+  const irA = (nuevoPaso) => {
+    setError("");
+    setAviso("");
+    setPaso(nuevoPaso);
+  };
+
   const iniciar = enviar(async () => {
-    await entrarOCompletarPerfil(await iniciarSesion(form.correo, form.clave));
+    try {
+      await entrarOCompletarPerfil(await iniciarSesion(form.correo, form.clave));
+    } catch (e) {
+      if (e?.code !== "UserNotConfirmedException") throw e;
+      await reenviarCodigo(form.correo);
+      irA("confirmar");
+      setAviso("Tu correo todavía no está verificado: te enviamos un código nuevo.");
+    }
+  });
+
+  const crearCuenta = enviar(async () => {
+    await registrarse(form.correo, form.clave);
+    irA("confirmar");
+    setAviso(`Te enviamos un código a ${form.correo}.`);
+  });
+
+  // Con el correo verificado inicia sesión y, si llenó sus datos al registrarse, crea su perfil de paciente.
+  const confirmar = enviar(async () => {
+    await confirmarRegistro(form.correo, form.codigo);
+    const nuevoToken = await iniciarSesion(form.correo, form.clave);
+    if (form.nombres) {
+      await registrar(nuevoToken, {
+        nombres: form.nombres,
+        correo: form.correo.trim().toLowerCase(),
+        telefono: form.telefono || null,
+      });
+    } else {
+      await entrarOCompletarPerfil(nuevoToken);
+    }
+  });
+
+  const pedirOtroCodigo = enviar(async () => {
+    await reenviarCodigo(form.correo);
+    setAviso("Te enviamos un código nuevo.");
   });
 
   const completarPerfil = enviar(async () => {
@@ -57,6 +98,7 @@ export default function LoginCognito() {
       <p className="suave">Atención médica a distancia</p>
 
       {error && <p className="error" role="alert">{error}</p>}
+      {aviso && <p className="aviso">{aviso}</p>}
 
       {paso === "entrar" && (
         <section className="tarjeta">
@@ -72,6 +114,54 @@ export default function LoginCognito() {
             </label>
             <button className="boton" type="submit" disabled={ocupado}>Entrar</button>
           </form>
+          <div className="acciones">
+            <button className="boton secundario" type="button" onClick={() => irA("registro")}>Crear cuenta de paciente</button>
+          </div>
+        </section>
+      )}
+
+      {paso === "registro" && (
+        <section className="tarjeta">
+          <h2>Crear cuenta de paciente</h2>
+          <form onSubmit={crearCuenta} className="formulario">
+            <label>
+              Nombres
+              <input required minLength={2} value={form.nombres} onChange={cambiar("nombres")} />
+            </label>
+            <label>
+              Correo
+              <input required type="email" autoComplete="username" value={form.correo} onChange={cambiar("correo")} />
+            </label>
+            <label>
+              Teléfono (opcional)
+              <input type="tel" placeholder="+51987654321" pattern="\+[1-9]\d{7,14}" value={form.telefono} onChange={cambiar("telefono")} />
+            </label>
+            <label>
+              Contraseña (mínimo 10 caracteres, con mayúscula, minúscula y número)
+              <input required type="password" minLength={10} autoComplete="new-password" value={form.clave} onChange={cambiar("clave")} />
+            </label>
+            <button className="boton" type="submit" disabled={ocupado}>Crear cuenta</button>
+          </form>
+          <div className="acciones">
+            <button className="boton secundario" type="button" onClick={() => irA("entrar")}>Ya tengo cuenta</button>
+          </div>
+        </section>
+      )}
+
+      {paso === "confirmar" && (
+        <section className="tarjeta">
+          <h2>Verifica tu correo</h2>
+          <form onSubmit={confirmar} className="formulario">
+            <label>
+              Código de verificación
+              <input required inputMode="numeric" autoComplete="one-time-code" value={form.codigo} onChange={cambiar("codigo")} />
+            </label>
+            <button className="boton" type="submit" disabled={ocupado}>Verificar</button>
+          </form>
+          <div className="acciones">
+            <button className="boton secundario" type="button" onClick={pedirOtroCodigo} disabled={ocupado}>Enviar otro código</button>
+            <button className="boton secundario" type="button" onClick={() => irA("entrar")}>Volver a iniciar sesión</button>
+          </div>
         </section>
       )}
 

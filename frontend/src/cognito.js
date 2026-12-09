@@ -1,4 +1,4 @@
-import { AuthenticationDetails, CognitoUser, CognitoUserPool } from "amazon-cognito-identity-js";
+import { AuthenticationDetails, CognitoUser, CognitoUserAttribute, CognitoUserPool } from "amazon-cognito-identity-js";
 
 const GRUPO_ID = import.meta.env.VITE_COGNITO_USER_POOL_ID;
 const CLIENTE_ID = import.meta.env.VITE_COGNITO_CLIENT_ID;
@@ -16,7 +16,15 @@ const MENSAJES = {
   TooManyRequestsException: "Demasiados intentos, espera un momento",
   NetworkError: "No se pudo conectar con Cognito, revisa tu conexión",
   LimitExceededException: "Demasiados intentos, espera unos minutos",
+  UsernameExistsException: "Ya existe una cuenta con ese correo",
+  InvalidPasswordException: "La contraseña necesita al menos 10 caracteres, una mayúscula, una minúscula y un número",
+  CodeMismatchException: "El código no es correcto",
+  ExpiredCodeException: "El código venció, pide uno nuevo",
 };
+
+// Cognito responde con callbacks (error, resultado): esto los convierte en promesas.
+const promesa = (llamar) =>
+  new Promise((resolver, rechazar) => llamar((error, resultado) => (error ? rechazar(error) : resolver(resultado))));
 
 // Traduce los códigos de error de Cognito a mensajes para el usuario.
 export function mensajeCognito(error) {
@@ -43,6 +51,20 @@ export function tokenGuardado() {
   return new Promise((resolver) => {
     usuario.getSession((error, sesion) => resolver(error || !sesion?.isValid() ? null : sesion.getAccessToken().getJwtToken()));
   });
+}
+
+// Crea la cuenta en Cognito; Cognito envía un código al correo para verificarlo.
+export function registrarse(correo, clave) {
+  const email = correo.trim().toLowerCase();
+  return promesa((cb) => grupo.signUp(email, clave, [new CognitoUserAttribute({ Name: "email", Value: email })], null, cb));
+}
+
+export function confirmarRegistro(correo, codigo) {
+  return promesa((cb) => usuarioCognito(correo).confirmRegistration(codigo.trim(), true, cb));
+}
+
+export function reenviarCodigo(correo) {
+  return promesa((cb) => usuarioCognito(correo).resendConfirmationCode(cb));
 }
 
 export function cerrarSesion() {
