@@ -103,6 +103,11 @@ resource "aws_iam_role_policy_attachment" "chat_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+resource "aws_iam_role_policy_attachment" "chat_xray" {
+  role       = aws_iam_role.chat.name
+  policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+}
+
 resource "aws_iam_role_policy" "chat" {
   name = "chat"
   role = aws_iam_role.chat.id
@@ -167,7 +172,11 @@ resource "aws_lambda_function" "chat" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.chat, aws_iam_role_policy_attachment.chat_logs]
+  tracing_config {
+    mode = "Active"
+  }
+
+  depends_on = [aws_cloudwatch_log_group.chat, aws_iam_role_policy_attachment.chat_logs, aws_iam_role_policy_attachment.chat_xray]
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-chat"
