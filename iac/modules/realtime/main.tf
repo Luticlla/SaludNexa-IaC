@@ -177,6 +177,9 @@ resource "aws_lambda_function" "chat" {
 resource "aws_iam_role_policy" "api_chime" {
   for_each = toset(var.task_role_names)
 
+  # checkov:skip=CKV_AWS_290:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
+  # checkov:skip=CKV_AWS_355:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
+
   name = "chime"
   role = each.value
   policy = jsonencode({
