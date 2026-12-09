@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { ErrorApi } from "../api.js";
-import { confirmarRegistro, iniciarSesion, mensajeCognito, reenviarCodigo, registrarse } from "../cognito.js";
+import {
+  cambiarClaveConCodigo,
+  confirmarRegistro,
+  iniciarSesion,
+  mensajeCognito,
+  olvideClave,
+  reenviarCodigo,
+  registrarse,
+} from "../cognito.js";
 import { useSesion } from "../sesion.jsx";
 
 // Con Cognito: correo y contraseña. El rol no se elige aquí: sale de la tabla usuarios.
@@ -79,6 +87,19 @@ export default function LoginCognito() {
     }
   });
 
+  const pedirCodigoClave = enviar(async () => {
+    await olvideClave(form.correo);
+    irA("nuevaClave");
+    setAviso(`Si existe una cuenta con ${form.correo}, le enviamos un código.`);
+  });
+
+  const guardarNuevaClave = enviar(async () => {
+    await cambiarClaveConCodigo(form.correo, form.codigo, form.clave);
+    irA("entrar");
+    setForm({ ...form, clave: "", codigo: "" });
+    setAviso("Contraseña cambiada. Ya puedes iniciar sesión.");
+  });
+
   const pedirOtroCodigo = enviar(async () => {
     await reenviarCodigo(form.correo);
     setAviso("Te enviamos un código nuevo.");
@@ -116,6 +137,7 @@ export default function LoginCognito() {
           </form>
           <div className="acciones">
             <button className="boton secundario" type="button" onClick={() => irA("registro")}>Crear cuenta de paciente</button>
+            <button className="boton secundario" type="button" onClick={() => irA("olvide")}>Olvidé mi contraseña</button>
           </div>
         </section>
       )}
@@ -162,6 +184,39 @@ export default function LoginCognito() {
             <button className="boton secundario" type="button" onClick={pedirOtroCodigo} disabled={ocupado}>Enviar otro código</button>
             <button className="boton secundario" type="button" onClick={() => irA("entrar")}>Volver a iniciar sesión</button>
           </div>
+        </section>
+      )}
+
+      {paso === "olvide" && (
+        <section className="tarjeta">
+          <h2>Recuperar la contraseña</h2>
+          <form onSubmit={pedirCodigoClave} className="formulario">
+            <label>
+              Correo
+              <input required type="email" autoComplete="username" value={form.correo} onChange={cambiar("correo")} />
+            </label>
+            <button className="boton" type="submit" disabled={ocupado}>Enviar código</button>
+          </form>
+          <div className="acciones">
+            <button className="boton secundario" type="button" onClick={() => irA("entrar")}>Volver a iniciar sesión</button>
+          </div>
+        </section>
+      )}
+
+      {paso === "nuevaClave" && (
+        <section className="tarjeta">
+          <h2>Elige una contraseña nueva</h2>
+          <form onSubmit={guardarNuevaClave} className="formulario">
+            <label>
+              Código que llegó a tu correo
+              <input required inputMode="numeric" autoComplete="one-time-code" value={form.codigo} onChange={cambiar("codigo")} />
+            </label>
+            <label>
+              Contraseña nueva (mínimo 10 caracteres, con mayúscula, minúscula y número)
+              <input required type="password" minLength={10} autoComplete="new-password" value={form.clave} onChange={cambiar("clave")} />
+            </label>
+            <button className="boton" type="submit" disabled={ocupado}>Cambiar contraseña</button>
+          </form>
         </section>
       )}
 

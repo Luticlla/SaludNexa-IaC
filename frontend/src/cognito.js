@@ -67,6 +67,19 @@ export function reenviarCodigo(correo) {
   return promesa((cb) => usuarioCognito(correo).resendConfirmationCode(cb));
 }
 
+// Cognito envía un código al correo verificado para elegir una contraseña nueva.
+export function olvideClave(correo) {
+  return new Promise((resolver, rechazar) => {
+    usuarioCognito(correo).forgotPassword({ onSuccess: resolver, onFailure: rechazar });
+  });
+}
+
+export function cambiarClaveConCodigo(correo, codigo, nuevaClave) {
+  return new Promise((resolver, rechazar) => {
+    usuarioCognito(correo).confirmPassword(codigo.trim(), nuevaClave, { onSuccess: resolver, onFailure: rechazar });
+  });
+}
+
 export function cerrarSesion() {
   grupo?.getCurrentUser()?.signOut();
 }
