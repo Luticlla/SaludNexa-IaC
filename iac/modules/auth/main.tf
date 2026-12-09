@@ -62,6 +62,8 @@ resource "aws_cognito_user_group" "this" {
 }
 
 resource "aws_backup_vault" "this" {
+  # checkov:skip=CKV_AWS_166:En dev la bóveda usa la clave administrada por AWS Backup para no pagar una clave KMS propia; en prod: kms_key_arn con una clave propia
+
   name          = "${var.name_prefix}-boveda"
   force_destroy = true
 
