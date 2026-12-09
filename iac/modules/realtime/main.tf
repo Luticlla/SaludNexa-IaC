@@ -1,4 +1,7 @@
 resource "aws_secretsmanager_secret" "chat" {
+  # checkov:skip=CKV2_AWS_57:La clave se rota a mano subiendo secret_string_wo_version; la rotación automática exige una Lambda de rotación y la API y el chat tendrían que aceptar dos claves a la vez
+  # checkov:skip=CKV_AWS_149:En dev se cifra con la clave administrada por AWS para no pagar una clave KMS propia; en prod: kms_key_id con una clave propia
+
   name                    = "${var.name_prefix}/chat"
   description             = "Clave que firma y verifica los pases del chat (API y Lambda)."
   recovery_window_in_days = var.secret_recovery_days
