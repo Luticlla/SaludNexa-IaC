@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { USA_COGNITO } from "../cognito.js";
 import { useSesion } from "../sesion.jsx";
+import LoginCognito from "./LoginCognito.jsx";
 
 // Solo para ENTORNO=local: el "token" es el cognito_sub de las semillas. En AWS se entra con Cognito.
 const USUARIOS_PRUEBA = [
@@ -15,6 +17,10 @@ const USUARIOS_PRUEBA = [
 ];
 
 export default function Login() {
+  return USA_COGNITO ? <LoginCognito /> : <LoginLocal />;
+}
+
+function LoginLocal() {
   const { entrar, registrar } = useSesion();
   const [error, setError] = useState("");
   const [form, setForm] = useState({ token: "", nombres: "", correo: "", telefono: "" });
