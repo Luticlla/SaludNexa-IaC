@@ -40,6 +40,8 @@ resource "aws_apigatewayv2_integration" "lambda" {
 resource "aws_apigatewayv2_route" "this" {
   for_each = toset(["$connect", "$disconnect", "enviar", "historial", "$default"])
 
+  # checkov:skip=CKV_AWS_309:En un API WebSocket solo $connect admite autorizador; la Lambda valida en $connect un pase firmado con HMAC y vigencia corta que emite la API, y las demás rutas solo atienden conexiones ya aceptadas
+
   api_id    = aws_apigatewayv2_api.chat.id
   route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
