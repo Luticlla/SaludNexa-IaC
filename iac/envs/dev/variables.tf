@@ -125,7 +125,7 @@ variable "enable_auth" {
 variable "enable_edge" {
   description = "Crear el bucket de la página, CloudFront (con la función que quita /api) y, si enable_waf, el WAF."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_waf" {
