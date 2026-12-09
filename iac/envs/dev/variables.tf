@@ -119,7 +119,7 @@ variable "enable_realtime" {
 variable "enable_auth" {
   description = "Crear Cognito (usuarios y grupos) y el plan diario de AWS Backup."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_edge" {
