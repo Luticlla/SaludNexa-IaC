@@ -4,10 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  actualizarSubs,
   aplicarMigraciones,
   aplicarSemillas,
   ordenarMigraciones,
   parsearArgumentos,
+  parsearMapaSubs,
   quitarTransaccionExterna,
 } from "../src/migrar.js";
 
@@ -116,4 +118,40 @@ test("parsearArgumentos valida flags permitidos", () => {
   assert.deepEqual(parsearArgumentos([]), { conSemillas: false, conSubs: false });
   assert.deepEqual(parsearArgumentos(["--semillas", "--subs"]), { conSemillas: true, conSubs: true });
   assert.throws(() => parsearArgumentos(["--desconocido"]), /Opción no reconocida/);
+});
+
+test("parsearMapaSubs valida estructura JSON y longitud de sub", () => {
+  assert.throws(() => parsearMapaSubs(""), /Falta la variable USUARIOS_SUBS/);
+  assert.throws(() => parsearMapaSubs("[]"), /objeto JSON/);
+  assert.throws(() => parsearMapaSubs("{}"), /no contiene usuarios/);
+  assert.deepEqual(parsearMapaSubs('{"ana@correo.test":"sub-1"}'), { "ana@correo.test": "sub-1" });
+});
+
+test("actualizarSubs actualiza por correo y es idempotente", async () => {
+  const consultas = [];
+  let subActual = "local-paciente-1";
+  const cliente = {
+    async query(sql, params = []) {
+      const limpia = sql.trim();
+      consultas.push({ sql: limpia, params });
+      if (limpia.startsWith("UPDATE usuarios")) {
+        if (params[1] === "ana@correo.test" && subActual !== params[0]) {
+          subActual = params[0];
+          return { rowCount: 1 };
+        }
+        return { rowCount: 0 };
+      }
+      if (limpia.startsWith("SELECT 1 FROM usuarios")) {
+        return { rowCount: params[0] === "ana@correo.test" ? 1 : 0 };
+      }
+      return { rowCount: 0 };
+    },
+  };
+
+  const primero = await actualizarSubs(cliente, { "ana@correo.test": "uuid-real-1" });
+  assert.deepEqual(primero, { total: 1, actualizados: 1 });
+
+  const segundo = await actualizarSubs(cliente, { "ana@correo.test": "uuid-real-1" });
+  assert.deepEqual(segundo, { total: 1, actualizados: 0 });
+  assert.ok(consultas.some((c) => c.sql === "COMMIT"));
 });
