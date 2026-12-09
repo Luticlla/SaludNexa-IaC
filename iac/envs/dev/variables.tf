@@ -108,7 +108,7 @@ variable "enable_messaging" {
 variable "enable_realtime" {
   description = "Crear el chat (API Gateway WebSocket y Lambda) y los permisos de Chime. Requiere enable_data."
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     condition     = !var.enable_realtime || var.enable_data
