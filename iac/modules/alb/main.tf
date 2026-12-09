@@ -4,6 +4,8 @@ locals {
 }
 
 resource "aws_lb" "this" {
+  # checkov:skip=CKV_AWS_91:Se acepta en dev sin logs de acceso por costo; en prod se activarían
+  # checkov:skip=CKV_AWS_150:Se acepta en dev sin protección de borrado para permitir terraform destroy; en prod se activaría
   name                       = substr(lower("${var.name_prefix}-alb"), 0, 32)
   internal                   = false
   load_balancer_type         = "application"
