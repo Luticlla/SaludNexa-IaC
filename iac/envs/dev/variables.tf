@@ -91,7 +91,7 @@ variable "enable_data" {
 variable "enable_mercadopago" {
   description = "Cobrar con Mercado Pago (credenciales de prueba) usando el token del secreto <proyecto>/<ambiente>/mercadopago del bootstrap. false: pagos simulados."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_messaging" {
