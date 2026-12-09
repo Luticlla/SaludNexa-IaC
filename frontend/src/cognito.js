@@ -80,6 +80,21 @@ export function cambiarClaveConCodigo(correo, codigo, nuevaClave) {
   });
 }
 
+// Pide tokens nuevos con el refresh token, que dura 1 día. Pasado ese día hay que volver a entrar.
+export async function renovarToken() {
+  const usuario = grupo?.getCurrentUser();
+  if (!usuario) throw new Error("No hay sesión de Cognito");
+  const sesion = await promesa((cb) => usuario.getSession(cb));
+  const nueva = await promesa((cb) => usuario.refreshSession(sesion.getRefreshToken(), cb));
+  return nueva.getAccessToken().getJwtToken();
+}
+
+// Milisegundos que le quedan al token, leídos de su campo exp (solo para programar la renovación).
+export function msParaVencer(token) {
+  const datos = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  return datos.exp * 1000 - Date.now();
+}
+
 export function cerrarSesion() {
   grupo?.getCurrentUser()?.signOut();
 }
