@@ -141,6 +141,12 @@ resource "aws_cloudwatch_log_group" "chat" {
 }
 
 resource "aws_lambda_function" "chat" {
+  # checkov:skip=CKV_AWS_116:API Gateway invoca la Lambda de forma síncrona y recibe el error; una DLQ solo aplica a invocaciones asíncronas
+  # checkov:skip=CKV_AWS_117:Solo usa APIs públicas de servicios administrados de AWS (DynamoDB, Secrets Manager y API Gateway); ponerla en la VPC exigiría un NAT o endpoints con costo fijo mensual
+  # checkov:skip=CKV_AWS_173:Las variables de entorno solo llevan nombres de tablas y el ARN del secreto; la clave del chat se lee de Secrets Manager en tiempo de ejecución
+  # checkov:skip=CKV_AWS_115:La concurrencia ya está acotada en el origen por el límite de mensajes por segundo de la etapa de API Gateway (throttling_rate_limit)
+  # checkov:skip=CKV_AWS_272:La firma de código requiere AWS Signer y un perfil de firma; el código se despliega desde el pipeline del repositorio
+
   function_name    = "${var.name_prefix}-chat"
   role             = aws_iam_role.chat.arn
   runtime          = "nodejs26.x"
