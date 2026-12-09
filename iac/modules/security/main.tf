@@ -8,6 +8,7 @@ locals {
 }
 
 resource "aws_security_group" "alb" {
+  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna al ALB desde envs/dev
   name        = "${var.name_prefix}-alb-sg"
   description = "Controls traffic to and from the public ALB."
   vpc_id      = var.vpc_id
@@ -18,6 +19,7 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_security_group" "tasks" {
+  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a las tareas de ECS desde envs/dev
   name        = "${var.name_prefix}-tasks-sg"
   description = "Controls traffic to and from the ECS tasks."
   vpc_id      = var.vpc_id
@@ -72,6 +74,7 @@ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
 }
 
 resource "aws_security_group" "rds" {
+  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a RDS desde envs/dev
   name        = "${var.name_prefix}-rds-sg"
   description = "Base de datos PostgreSQL: solo acepta a las tareas de ECS."
   vpc_id      = var.vpc_id
@@ -92,6 +95,7 @@ resource "aws_vpc_security_group_ingress_rule" "rds_from_tasks" {
 }
 
 resource "aws_security_group" "endpoints" {
+  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a los VPC endpoints desde envs/dev
   name        = "${var.name_prefix}-endpoints-sg"
   description = "VPC endpoints de interfaz: solo aceptan HTTPS desde las tareas de ECS."
   vpc_id      = var.vpc_id
