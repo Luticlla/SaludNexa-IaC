@@ -48,6 +48,9 @@ resource "aws_apigatewayv2_route" "this" {
 }
 
 resource "aws_apigatewayv2_stage" "chat" {
+  # checkov:skip=CKV2_AWS_51:El chat lo usa un navegador, que no puede presentar un certificado de cliente; la conexión se autoriza con el pase firmado que la Lambda valida en $connect
+  # checkov:skip=CKV_AWS_76:En dev los logs de la Lambda del chat bastan para depurar y los de acceso cuestan almacenamiento; en prod: activar access_log_settings hacia un log group cifrado con KMS
+
   api_id      = aws_apigatewayv2_api.chat.id
   name        = "v1"
   auto_deploy = true
