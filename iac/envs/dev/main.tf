@@ -27,6 +27,10 @@ locals {
       MODO_CHIME = "chime"
       CHAT_URL   = module.realtime[0].chat_url
     } : {},
+    var.enable_auth ? {
+      COGNITO_USER_POOL_ID = module.auth[0].user_pool_id
+      COGNITO_CLIENT_ID    = module.auth[0].user_pool_client_id
+    } : {},
     var.enable_data ? {
       BD_HOST    = module.data[0].rds_address
       BD_PUERTO  = tostring(module.data[0].rds_port)
