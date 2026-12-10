@@ -1,4 +1,3 @@
-js
 import { Router } from "express";
 import { consultarUna } from "../bd.js";
 import { MP_SECRETO_WEBHOOK } from "../configuracion.js";
