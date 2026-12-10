@@ -98,6 +98,7 @@ resource "aws_cloudfront_distribution" "this" {
   # checkov:skip=CKV_AWS_174:Sin dominio propio no se puede exigir TLS 1.2 (RNF-16)
   # checkov:skip=CKV2_AWS_42:Sin dominio propio se usa el certificado de CloudFront (RNF-16)
   # checkov:skip=CKV2_AWS_47:Falso positivo, la regla de Log4j está en el bloque dynamic del WAF
+  # checkov:skip=CKV2_AWS_32:Falso positivo, usa SecurityHeadersPolicy por su ID
   enabled             = true
   comment             = "SaludNexa ${var.name_prefix}"
   default_root_object = "index.html"
