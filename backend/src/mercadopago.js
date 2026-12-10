@@ -132,3 +132,10 @@ async function consultarEnMercadoPago({ pasarelaPagoId, citaId }) {
   const pagos = ok ? (datos?.results ?? []).map(normalizar) : [];
   return pagos.find((p) => p.estado === "approved") ?? pagos[0] ?? null;
 }
+
+  // Para el webhook: el aviso solo trae el id, así que el estado se consulta a Mercado Pago.
+export async function obtenerPago(id) {
+  const { ok, datos } = await llamar("GET", `/v1/payments/${encodeURIComponent(id)}`);
+  return ok && datos?.status ? { ...normalizar(datos), citaId: datos.external_reference } : null;
+}
+
