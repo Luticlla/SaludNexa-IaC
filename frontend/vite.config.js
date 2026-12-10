@@ -12,6 +12,8 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
+  // amazon-cognito-identity-js usa `global` de Node; en el navegador es globalThis.
+  define: { global: "globalThis" },
   server: { port: 5173, proxy },
   preview: { port: 4173, proxy },
 });
