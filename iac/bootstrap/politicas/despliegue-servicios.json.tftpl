@@ -40,7 +40,7 @@
     {
       "Sid": "ApiWebSocketDelChat",
       "Effect": "Allow",
-      "Action": ["apigateway:GET", "apigateway:POST", "apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE"],
+      "Action": ["apigateway:GET", "apigateway:POST", "apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE", "apigateway:TagResource"],
       "Resource": [
         "arn:aws:apigateway:${region}::/apis",
         "arn:aws:apigateway:${region}::/apis/*",
@@ -126,7 +126,7 @@
     {
       "Sid": "VerSecretoDeMercadoPago",
       "Effect": "Allow",
-      "Action": "secretsmanager:DescribeSecret",
+      "Action": ["secretsmanager:DescribeSecret", "secretsmanager:GetResourcePolicy"],
       "Resource": "${mercadopago_secret_arn}"
     }
   ]

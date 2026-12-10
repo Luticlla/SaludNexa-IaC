@@ -89,6 +89,8 @@ module "data" {
   name_prefix           = local.name_prefix
   database_subnet_ids   = module.network.database_subnet_ids
   rds_security_group_id = module.security.rds_security_group_id
+  # El plan gratuito de AWS rechaza más de 1 día de respaldos automáticos.
+  backup_retention_days = 1
   tags                  = local.common_tags
 }
 
