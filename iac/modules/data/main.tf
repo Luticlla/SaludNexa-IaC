@@ -33,6 +33,8 @@ resource "aws_db_instance" "main" {
   maintenance_window         = "sun:08:30-sun:09:30"
   auto_minor_version_upgrade = true
 
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+
   deletion_protection       = var.deletion_protection
   skip_final_snapshot       = var.skip_final_snapshot
   final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name_prefix}-postgres-final"
