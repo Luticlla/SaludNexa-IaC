@@ -10,6 +10,7 @@ import { rutasPagos } from "./rutas/pagos.js";
 import { rutasSalud } from "./rutas/salud.js";
 import { rutasTeleconsulta } from "./rutas/teleconsulta.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
+import { rutasWebhook } from "./rutas/webhook.js";
 
 export function crearApp() {
   const app = express();
@@ -24,6 +25,7 @@ export function crearApp() {
   }
 
   app.use(rutasSalud);
+  app.use(rutasWebhook);
   app.use(rutasUsuarios);
   app.use(rutasMedicos);
   app.use(rutasCitas);

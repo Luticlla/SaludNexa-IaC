@@ -20,7 +20,7 @@ export const rutasPagos = Router();
 const MENSAJE_APROBADO = "Pago aprobado. Tu cita está confirmada.";
 
 // Único lugar que cambia el estado de un pago: pagar y verificar se comportan igual y es seguro repetirlo.
-async function aplicarResultado({ pago, citaId, resultado }) {
+export async function aplicarResultado({ pago, citaId, resultado }) {
   if (resultado.estado === "approved") {
     const efecto = await enTransaccion(async (cliente) => {
       const actualizado = await cliente.query(
