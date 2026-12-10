@@ -85,19 +85,19 @@ variable "enable_interface_endpoints" {
 variable "enable_data" {
   description = "Crear RDS y las tablas de DynamoDB (RDS cobra por hora y tarda unos 10 minutos)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_mercadopago" {
   description = "Cobrar con Mercado Pago (credenciales de prueba) usando el token del secreto <proyecto>/<ambiente>/mercadopago del bootstrap. false: pagos simulados."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_messaging" {
   description = "Crear SNS, SQS, las Lambdas notificar y priorizar, Scheduler y SES. Requiere enable_data."
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     condition     = !var.enable_messaging || var.enable_data
@@ -108,7 +108,7 @@ variable "enable_messaging" {
 variable "enable_realtime" {
   description = "Crear el chat (API Gateway WebSocket y Lambda) y los permisos de Chime. Requiere enable_data."
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     condition     = !var.enable_realtime || var.enable_data
@@ -119,13 +119,13 @@ variable "enable_realtime" {
 variable "enable_auth" {
   description = "Crear Cognito (usuarios y grupos) y el plan diario de AWS Backup."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_edge" {
   description = "Crear el bucket de la página, CloudFront (con la función que quita /api) y, si enable_waf, el WAF."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "enable_waf" {

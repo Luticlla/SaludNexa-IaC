@@ -197,6 +197,14 @@ Flujo de trabajo:
 1. Un pull request hacia `development` ejecuta `validacion-pull-requests.yml`, que valida el formato y la sintaxis de Terraform, ejecuta las pruebas de las Lambdas y del backend, construye la página, audita las dependencias y analiza `iac` con Checkov. Ningún job asume un rol de AWS; el detalle está en [Comprobaciones de los pull requests](#comprobaciones-de-los-pull-requests).
 2. Un push a `development` (o *Run workflow* en Actions) ejecuta `despliegue-development.yml`, que espera la aprobación del ambiente `dev`. Luego asume el rol con OIDC, inicializa el backend S3 con `TF_STATE_BUCKET` y `TF_STATE_REGION`, con bloqueo del estado, y valida. Crea primero el repositorio de ECR, construye y sube la imagen de la API con el SHA del commit como tag (si ya existe, no la vuelve a subir), y después genera el plan y lo aplica con `image_tag` igual a ese SHA. `concurrency` impide que dos despliegues corran a la vez.
 
+### Correos de SES
+
+El workflow lee `SENDER_EMAIL` y `TEST_EMAILS` y los pasa como `TF_VAR_sender_email` y `TF_VAR_test_emails`. Créalas en Settings → Secrets and variables → Actions, pestaña Variables, o en las variables del ambiente `dev` que usa el despliegue; `TEST_EMAILS` es una lista JSON, por ejemplo `["destino@ejemplo.com"]`.
+
+Con `enable_messaging`, el módulo crea una identidad de SES para el remitente y para cada destinatario, y SES envía un correo de verificación a cada dirección que hay que abrir para confirmarla. Si `SENDER_EMAIL` queda vacío, la Lambda `notificar` no envía correos.
+
+Para probar un aviso, reserva una cita cuyo correo de paciente sea una de las direcciones de `TEST_EMAILS` y confírmala con el pago simulado; mientras SES esté en modo de pruebas solo entrega a direcciones verificadas, y los pacientes de la semilla local usan un dominio que no recibe correos. La API publica `cita.confirmada`, la cola de notificaciones la entrega a la Lambda `notificar` y esta envía el correo al paciente. Los recordatorios programados publican `cita.recordatorio`. Si el correo no llega, revisa el log group de la Lambda `notificar` en CloudWatch.
+
 ## Comprobaciones de los pull requests
 
 Cada pull request hacia `development` ejecuta `.github/workflows/validacion-pull-requests.yml`. Ningún job asume un rol de AWS y todos trabajan con `permissions: contents: read`.
