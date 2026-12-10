@@ -1,0 +1,199 @@
+name: Migraciones RDS y usuarios demo en dev
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: migrar-sembrar-dev
+  cancel-in-progress: false
+
+jobs:
+  migrar-y-sembrar:
+    name: Crear usuarios demo en Cognito y ejecutar migraciones en ECS
+    runs-on: ubuntu-latest
+    environment: dev
+    defaults:
+      run:
+        working-directory: iac/envs/dev
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+          terraform_wrapper: false
+
+      - name: Asumir el rol de AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Inicializar Terraform para leer outputs del estado
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=saludnexa/dev/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Verificar que RDS y Cognito estén encendidos
+        id: salidas
+        run: |
+          RDS_ADDRESS=$(terraform output -raw rds_address)
+          COGNITO_JSON=$(terraform output -json cognito)
+          USER_POOL_ID=$(echo "$COGNITO_JSON" | jq -r '.user_pool_id // empty')
+          CLUSTER_NAME=$(terraform output -raw cluster_name)
+          TASK_DEF_ARN=$(terraform output -json task_definition_arns | jq -r '.["usuarios-svc"]')
+          SUBNETS_CSV=$(terraform output -json app_subnet_ids | jq -r 'join(",")')
+          TASKS_SG_ID=$(terraform output -raw tasks_security_group_id)
+
+          if [ -z "$RDS_ADDRESS" ] || [ "$RDS_ADDRESS" = "null" ]; then
+            echo "Error: RDS no está encendido (enable_data = false)." >&2
+            exit 1
+          fi
+          if [ -z "$USER_POOL_ID" ] || [ "$USER_POOL_ID" = "null" ]; then
+            echo "Error: Cognito no está encendido (enable_auth = false)." >&2
+            exit 1
+          fi
+
+          {
+            echo "user_pool_id=$USER_POOL_ID"
+            echo "cluster_name=$CLUSTER_NAME"
+            echo "task_def_arn=$TASK_DEF_ARN"
+            echo "subnets_csv=$SUBNETS_CSV"
+            echo "tasks_sg_id=$TASKS_SG_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Crear usuarios demo en Cognito y recoger sus sub reales
+        id: cognito
+        working-directory: .
+        env:
+          USER_POOL_ID: ${{ steps.salidas.outputs.user_pool_id }}
+          CLAVE_USUARIOS_DEMO: ${{ secrets.CLAVE_USUARIOS_DEMO }}
+        run: |
+          if [ -z "$CLAVE_USUARIOS_DEMO" ]; then
+            echo "Error: falta el secreto CLAVE_USUARIOS_DEMO en el ambiente dev." >&2
+            exit 1
+          fi
+
+          USUARIOS='[
+            {"correo":"ana.torres@correo.test","nombres":"Ana Lucía Torres Mendoza","grupo":"paciente"},
+            {"correo":"jmrodriguez@correo.test","nombres":"José Manuel Rodríguez Paredes","grupo":"paciente"},
+            {"correo":"mafe.sanchez@correo.test","nombres":"María Fernanda Sánchez Cruz","grupo":"paciente"},
+            {"correo":"pedro.alvarado@correo.test","nombres":"Pedro Alvarado Linares","grupo":"paciente"},
+            {"correo":"lvega@saludnexa.test","nombres":"Luis Alberto Vega Castillo","grupo":"medico"},
+            {"correo":"rquispe@saludnexa.test","nombres":"Rosa Elena Quispe Huamán","grupo":"medico"},
+            {"correo":"jchavez@saludnexa.test","nombres":"Jorge Chávez Ramírez","grupo":"medico"},
+            {"correo":"czapata@saludnexa.test","nombres":"Carmen Zapata Ruiz","grupo":"medico"},
+            {"correo":"mdiaz@saludnexa.test","nombres":"Marco Antonio Díaz Salazar","grupo":"gerencia"}
+          ]'
+
+          SUBS_JSON='{}'
+          while IFS= read -r item; do
+            CORREO=$(echo "$item" | jq -r '.correo')
+            NOMBRES=$(echo "$item" | jq -r '.nombres')
+            GRUPO=$(echo "$item" | jq -r '.grupo')
+
+            if ! aws cognito-idp admin-get-user \
+              --user-pool-id "$USER_POOL_ID" \
+              --username "$CORREO" >/dev/null 2>&1; then
+              aws cognito-idp admin-create-user \
+                --user-pool-id "$USER_POOL_ID" \
+                --username "$CORREO" \
+                --user-attributes "Name=email,Value=$CORREO" "Name=email_verified,Value=true" "Name=name,Value=$NOMBRES" \
+                --message-action SUPPRESS >/dev/null
+            fi
+
+            aws cognito-idp admin-set-user-password \
+              --user-pool-id "$USER_POOL_ID" \
+              --username "$CORREO" \
+              --password "$CLAVE_USUARIOS_DEMO" \
+              --permanent
+
+            aws cognito-idp admin-add-user-to-group \
+              --user-pool-id "$USER_POOL_ID" \
+              --username "$CORREO" \
+              --group-name "$GRUPO"
+
+            SUB=$(aws cognito-idp admin-get-user \
+              --user-pool-id "$USER_POOL_ID" \
+              --username "$CORREO" \
+              --query "UserAttributes[?Name=='sub'].Value | [0]" \
+              --output text)
+
+            if [ -z "$SUB" ] || [ "$SUB" = "None" ]; then
+              echo "Error: no se pudo leer el sub de $CORREO" >&2
+              exit 1
+            fi
+
+            SUBS_JSON=$(echo "$SUBS_JSON" | jq -c --arg c "$CORREO" --arg s "$SUB" '. + {($c): $s}')
+          done < <(echo "$USUARIOS" | jq -c '.[]')
+
+          {
+            echo "subs_json<<EOF_SUBS"
+            echo "$SUBS_JSON"
+            echo "EOF_SUBS"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Ejecutar migraciones, semillas y actualización de subs en ECS Fargate
+        working-directory: .
+        env:
+          CLUSTER_NAME: ${{ steps.salidas.outputs.cluster_name }}
+          TASK_DEF_ARN: ${{ steps.salidas.outputs.task_def_arn }}
+          SUBNETS_CSV: ${{ steps.salidas.outputs.subnets_csv }}
+          TASKS_SG_ID: ${{ steps.salidas.outputs.tasks_sg_id }}
+          USUARIOS_SUBS: ${{ steps.cognito.outputs.subs_json }}
+        run: |
+          OVERRIDES_JSON=$(jq -nc --arg subs "$USUARIOS_SUBS" '{
+            containerOverrides: [
+              {
+                name: "usuarios-svc",
+                command: ["node", "src/migrar.js", "--semillas", "--subs"],
+                environment: [
+                  { name: "USUARIOS_SUBS", value: $subs }
+                ]
+              }
+            ]
+          }')
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$CLUSTER_NAME" \
+            --task-definition "$TASK_DEF_ARN" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS_CSV],securityGroups=[$TASKS_SG_ID],assignPublicIp=DISABLED}" \
+            --overrides "$OVERRIDES_JSON" \
+            --query "tasks[0].taskArn" \
+            --output text)
+
+          if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" = "None" ]; then
+            echo "Error: aws ecs run-task no devolvió un taskArn." >&2
+            exit 1
+          fi
+
+          echo "Esperando finalización de la tarea: $TASK_ARN"
+          aws ecs wait tasks-stopped --cluster "$CLUSTER_NAME" --tasks "$TASK_ARN"
+
+          TASK_INFO=$(aws ecs describe-tasks --cluster "$CLUSTER_NAME" --tasks "$TASK_ARN" --output json)
+          EXIT_CODE=$(echo "$TASK_INFO" | jq -r '.tasks[0].containers[] | select(.name == "usuarios-svc") | .exitCode // empty')
+          STOPPED_REASON=$(echo "$TASK_INFO" | jq -r '.tasks[0].stoppedReason // "sin detalle"')
+          TASK_ID="${TASK_ARN##*/}"
+
+          echo "Últimos logs de CloudWatch (/ecs/saludnexa-dev/usuarios-svc):"
+          aws logs get-log-events \
+            --log-group-name "/ecs/saludnexa-dev/usuarios-svc" \
+            --log-stream-name "ecs/usuarios-svc/$TASK_ID" \
+            --query "events[].message" \
+            --output text || true
+
+          if [ -z "$EXIT_CODE" ] || [ "$EXIT_CODE" != "0" ]; then
+            echo "Error: la tarea falló (exitCode=${EXIT_CODE:-vacio}, stoppedReason=$STOPPED_REASON)." >&2
+            exit 1
+          fi

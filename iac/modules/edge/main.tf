@@ -7,6 +7,12 @@ locals {
 }
 
 resource "aws_s3_bucket" "web" {
+  # checkov:skip=CKV_AWS_145:Se acepta en dev el cifrado AES256 de S3; en prod se usaría una clave KMS propia
+  # checkov:skip=CKV2_AWS_61:No aplica, el bucket solo guarda la página estática vigente
+  # checkov:skip=CKV2_AWS_62:No aplica, ningún proceso reacciona a cambios en el bucket
+  # checkov:skip=CKV_AWS_144:No aplica, la página se puede volver a generar desde el repositorio
+  # checkov:skip=CKV_AWS_18:No aplica, el bucket es privado y solo CloudFront lee sus objetos
+  # checkov:skip=CKV_AWS_21:No aplica, las versiones de la página están en el repositorio
   bucket_prefix = "${var.name_prefix}-web-"
   force_destroy = var.bucket_force_destroy
 
@@ -86,6 +92,13 @@ resource "aws_cloudfront_function" "strip_api" {
 }
 
 resource "aws_cloudfront_distribution" "this" {
+  # checkov:skip=CKV_AWS_86:Se acepta en dev sin logs de acceso por costo; en prod se activarían
+  # checkov:skip=CKV_AWS_310:No aplica, el proyecto no tiene un origen secundario
+  # checkov:skip=CKV_AWS_374:No aplica, no se requiere restringir el acceso por país
+  # checkov:skip=CKV_AWS_174:Sin dominio propio no se puede exigir TLS 1.2 (RNF-16)
+  # checkov:skip=CKV2_AWS_42:Sin dominio propio se usa el certificado de CloudFront (RNF-16)
+  # checkov:skip=CKV2_AWS_47:Falso positivo, la regla de Log4j está en el bloque dynamic del WAF
+  # checkov:skip=CKV2_AWS_32:Falso positivo, usa SecurityHeadersPolicy por su ID
   enabled             = true
   comment             = "SaludNexa ${var.name_prefix}"
   default_root_object = "index.html"
@@ -115,23 +128,25 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   default_cache_behavior {
-    target_origin_id       = "s3-web"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    compress               = true
-    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
+    target_origin_id           = "s3-web"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
   }
 
   ordered_cache_behavior {
-    path_pattern             = "/api/*"
-    target_origin_id         = "alb-api"
-    viewer_protocol_policy   = "https-only"
-    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
-    cached_methods           = ["GET", "HEAD"]
-    compress                 = true
-    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
-    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+    path_pattern               = "/api/*"
+    target_origin_id           = "alb-api"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+    response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
 
     function_association {
       event_type   = "viewer-request"
@@ -156,6 +171,8 @@ resource "aws_cloudfront_distribution" "this" {
 }
 
 resource "aws_wafv2_web_acl" "this" {
+  # checkov:skip=CKV_AWS_192:Falso positivo, AWSManagedRulesKnownBadInputsRuleSet está en el bloque dynamic
+  # checkov:skip=CKV2_AWS_31:Se acepta en dev sin logs del WAF por costo; en prod se activarían 
   count = var.enable_waf ? 1 : 0
 
   name  = "${var.name_prefix}-waf"

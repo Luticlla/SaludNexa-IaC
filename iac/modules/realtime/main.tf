@@ -1,4 +1,7 @@
 resource "aws_secretsmanager_secret" "chat" {
+  # checkov:skip=CKV2_AWS_57:La clave se rota a mano subiendo secret_string_wo_version; la rotación automática exige una Lambda de rotación y la API y el chat tendrían que aceptar dos claves a la vez
+  # checkov:skip=CKV_AWS_149:En dev se cifra con la clave administrada por AWS para no pagar una clave KMS propia; en prod: kms_key_id con una clave propia
+
   name                    = "${var.name_prefix}/chat"
   description             = "Clave que firma y verifica los pases del chat (API y Lambda)."
   recovery_window_in_days = var.secret_recovery_days
@@ -40,12 +43,17 @@ resource "aws_apigatewayv2_integration" "lambda" {
 resource "aws_apigatewayv2_route" "this" {
   for_each = toset(["$connect", "$disconnect", "enviar", "historial", "$default"])
 
+  # checkov:skip=CKV_AWS_309:En un API WebSocket solo $connect admite autorizador; la Lambda valida en $connect un pase firmado con HMAC y vigencia corta que emite la API, y las demás rutas solo atienden conexiones ya aceptadas
+
   api_id    = aws_apigatewayv2_api.chat.id
   route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
 resource "aws_apigatewayv2_stage" "chat" {
+  # checkov:skip=CKV2_AWS_51:El chat lo usa un navegador, que no puede presentar un certificado de cliente; la conexión se autoriza con el pase firmado que la Lambda valida en $connect
+  # checkov:skip=CKV_AWS_76:En dev los logs de la Lambda del chat bastan para depurar y los de acceso cuestan almacenamiento; en prod: activar access_log_settings hacia un log group cifrado con KMS
+
   api_id      = aws_apigatewayv2_api.chat.id
   name        = "v1"
   auto_deploy = true
@@ -95,6 +103,11 @@ resource "aws_iam_role_policy_attachment" "chat_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+resource "aws_iam_role_policy_attachment" "chat_xray" {
+  role       = aws_iam_role.chat.name
+  policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+}
+
 resource "aws_iam_role_policy" "chat" {
   name = "chat"
   role = aws_iam_role.chat.id
@@ -136,6 +149,12 @@ resource "aws_cloudwatch_log_group" "chat" {
 }
 
 resource "aws_lambda_function" "chat" {
+  # checkov:skip=CKV_AWS_116:API Gateway invoca la Lambda de forma síncrona y recibe el error; una DLQ solo aplica a invocaciones asíncronas
+  # checkov:skip=CKV_AWS_117:Solo usa APIs públicas de servicios administrados de AWS (DynamoDB, Secrets Manager y API Gateway); ponerla en la VPC exigiría un NAT o endpoints con costo fijo mensual
+  # checkov:skip=CKV_AWS_173:Las variables de entorno solo llevan nombres de tablas y el ARN del secreto; la clave del chat se lee de Secrets Manager en tiempo de ejecución
+  # checkov:skip=CKV_AWS_115:La concurrencia ya está acotada en el origen por el límite de mensajes por segundo de la etapa de API Gateway (throttling_rate_limit)
+  # checkov:skip=CKV_AWS_272:La firma de código requiere AWS Signer y un perfil de firma; el código se despliega desde el pipeline del repositorio
+
   function_name    = "${var.name_prefix}-chat"
   role             = aws_iam_role.chat.arn
   runtime          = "nodejs26.x"
@@ -153,7 +172,11 @@ resource "aws_lambda_function" "chat" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.chat, aws_iam_role_policy_attachment.chat_logs]
+  tracing_config {
+    mode = "Active"
+  }
+
+  depends_on = [aws_cloudwatch_log_group.chat, aws_iam_role_policy_attachment.chat_logs, aws_iam_role_policy_attachment.chat_xray]
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-chat"
@@ -162,6 +185,9 @@ resource "aws_lambda_function" "chat" {
 
 resource "aws_iam_role_policy" "api_chime" {
   for_each = toset(var.task_role_names)
+
+  # checkov:skip=CKV_AWS_290:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
+  # checkov:skip=CKV_AWS_355:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
 
   name = "chime"
   role = each.value

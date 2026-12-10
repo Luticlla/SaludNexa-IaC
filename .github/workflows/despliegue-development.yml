@@ -79,3 +79,29 @@ jobs:
 
       - name: Aplicar el plan de Terraform
         run: terraform apply -input=false tfplan
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+
+      # Si CloudFront está apagado (enable_edge = false) no hay bucket y no se publica nada.
+      - name: Compilar y publicar la página
+        env:
+          VITE_MODO_PAGOS: ${{ vars.VITE_MODO_PAGOS || 'mercadopago' }}
+          VITE_MP_CLAVE_PUBLICA: ${{ vars.VITE_MP_CLAVE_PUBLICA }}
+        run: |
+          salidas=$(terraform output -json)
+          bucket=$(echo "$salidas" | jq -r '.web_bucket_name.value // empty')
+          if [ -z "$bucket" ]; then
+            echo "CloudFront está apagado: no se publica la página"
+            exit 0
+          fi
+          export VITE_COGNITO_USER_POOL_ID=$(echo "$salidas" | jq -r '.cognito.value.user_pool_id // empty')
+          export VITE_COGNITO_CLIENT_ID=$(echo "$salidas" | jq -r '.cognito.value.client_id // empty')
+          distribucion=$(echo "$salidas" | jq -r '.cloudfront_distribution_id.value')
+          cd "$GITHUB_WORKSPACE/frontend"
+          npm ci
+          npm run build
+          aws s3 sync dist "s3://$bucket" --delete
+          aws cloudfront create-invalidation --distribution-id "$distribucion" --paths "/*"

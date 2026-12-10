@@ -8,6 +8,8 @@ const esquema = z
   .object({
     ENTORNO: z.enum(["local", "dev", "prod"]).default("local"),
     MODO_AUTENTICACION: z.enum(["local", "cognito"]).default("cognito"),
+    COGNITO_USER_POOL_ID: z.string().default(""),
+    COGNITO_CLIENT_ID: z.string().default(""),
     PUERTO: z.coerce.number().int().min(1).max(65535).default(8000),
     BD_HOST: z.string().min(1).default("localhost"),
     BD_PUERTO: z.coerce.number().int().min(1).max(65535).default(5432),
@@ -17,6 +19,7 @@ const esquema = z
     BD_SSL: z.stringbool().default(false),
     MODO_PAGOS: z.enum(["simulado", "mercadopago"]).default("simulado"),
     MP_TOKEN_ACCESO: z.string().default(""),
+    MP_SECRETO_WEBHOOK: z.string().default(""),
     MP_CREDENCIALES: z.enum(["prueba", "produccion"]).optional(),
     MP_URL_API: z.url().default("https://api.mercadopago.com"),
     MP_LIMITE_MS: z.coerce.number().int().min(500).max(30000).default(5000),
@@ -39,6 +42,11 @@ const esquema = z
   // Con el modo local el token es el propio cognito_sub: fuera de la PC cualquiera podría suplantar a otro.
   .refine((c) => c.MODO_AUTENTICACION !== "local" || c.ENTORNO === "local", {
     message: "MODO_AUTENTICACION=local solo se permite con ENTORNO=local",
+    path: ["MODO_AUTENTICACION"],
+  })
+  // Sin estos ids no se puede comprobar de qué grupo de usuarios y de qué cliente viene el token.
+  .refine((c) => c.MODO_AUTENTICACION !== "cognito" || (c.COGNITO_USER_POOL_ID && c.COGNITO_CLIENT_ID), {
+    message: "MODO_AUTENTICACION=cognito necesita COGNITO_USER_POOL_ID y COGNITO_CLIENT_ID",
     path: ["MODO_AUTENTICACION"],
   })
   .refine((c) => c.MODO_PAGOS !== "simulado" || c.ENTORNO !== "prod", {
@@ -97,6 +105,8 @@ const c = resultado.data;
 
 export const ENTORNO = c.ENTORNO;
 export const MODO_AUTENTICACION = c.MODO_AUTENTICACION;
+export const COGNITO_USER_POOL_ID = c.COGNITO_USER_POOL_ID;
+export const COGNITO_CLIENT_ID = c.COGNITO_CLIENT_ID;
 export const PUERTO = c.PUERTO;
 
 export const BD = {
@@ -110,6 +120,7 @@ export const BD_SSL = c.BD_SSL;
 
 export const MODO_PAGOS = c.MODO_PAGOS;
 export const MP_TOKEN_ACCESO = c.MP_TOKEN_ACCESO;
+export const MP_SECRETO_WEBHOOK = c.MP_SECRETO_WEBHOOK;
 export const MP_URL_API = c.MP_URL_API;
 export const MP_LIMITE_MS = c.MP_LIMITE_MS;
 export const PAGO_ESPERA_MIN = c.PAGO_ESPERA_MIN;
