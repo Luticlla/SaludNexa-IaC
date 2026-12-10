@@ -4,6 +4,9 @@ locals {
     aws-entradas-maliciosas = { priority = 3, name = "AWSManagedRulesKnownBadInputsRuleSet" }
     aws-reputacion-ip       = { priority = 4, name = "AWSManagedRulesAmazonIpReputationList" }
   }
+
+  aliases    = var.domain == null ? [] : [var.domain.name, "www.${var.domain.name}"]
+  alb_origin = var.domain == null ? var.alb_dns_name : "origen.${var.domain.name}"
 }
 
 resource "aws_s3_bucket" "web" {
@@ -105,6 +108,7 @@ resource "aws_cloudfront_distribution" "this" {
   is_ipv6_enabled     = true
   http_version        = "http2and3"
   price_class         = "PriceClass_All"
+  aliases             = local.aliases
   web_acl_id          = var.enable_waf ? aws_wafv2_web_acl.this[0].arn : null
 
   origin {
@@ -115,13 +119,13 @@ resource "aws_cloudfront_distribution" "this" {
 
   origin {
     origin_id   = "alb-api"
-    domain_name = var.alb_dns_name
+    domain_name = local.alb_origin
 
     custom_origin_config {
       http_port  = 80
       https_port = 443
       # Sin dominio propio el ALB no tiene certificado: el tramo CloudFront → ALB va por HTTP.
-      origin_protocol_policy = "http-only"
+      origin_protocol_policy = var.domain == null ? "http-only" : "https-only"
       origin_ssl_protocols   = ["TLSv1.2"]
       origin_read_timeout    = 30
     }
@@ -162,7 +166,10 @@ resource "aws_cloudfront_distribution" "this" {
 
   # El certificado gratuito de *.cloudfront.net no permite exigir TLS 1.2 como mínimo.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.domain == null
+    acm_certificate_arn            = try(var.domain.certificate_arn, null)
+    ssl_support_method             = var.domain == null ? null : "sni-only"
+    minimum_protocol_version       = var.domain == null ? null : "TLSv1.2_2021"
   }
 
   tags = merge(var.tags, {
@@ -240,4 +247,34 @@ resource "aws_wafv2_web_acl" "this" {
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-waf"
   })
+}
+
+resource "aws_route53_record" "web" {
+  for_each = {
+    for par in setproduct(local.aliases, ["A", "AAAA"]) : "${par[0]}-${par[1]}" => { name = par[0], type = par[1] }
+  }
+
+  zone_id = var.domain.zone_id
+  name    = each.value.name
+  type    = each.value.type
+
+  alias {
+    name                   = aws_cloudfront_distribution.this.domain_name
+    zone_id                = aws_cloudfront_distribution.this.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "alb_origin" {
+  count = var.domain == null ? 0 : 1
+
+  zone_id = var.domain.zone_id
+  name    = local.alb_origin
+  type    = "A"
+
+  alias {
+    name                   = var.alb_dns_name
+    zone_id                = var.alb_zone_id
+    evaluate_target_health = true
+  }
 }

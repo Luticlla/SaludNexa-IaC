@@ -1,6 +1,6 @@
 output "url" {
   description = "Dirección pública de SaludNexa (página, y API en /api)."
-  value       = "https://${aws_cloudfront_distribution.this.domain_name}"
+  value       = "https://${var.domain == null ? aws_cloudfront_distribution.this.domain_name : var.domain.name}"
 }
 
 output "web_bucket_name" {
