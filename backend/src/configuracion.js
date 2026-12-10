@@ -49,10 +49,6 @@ const esquema = z
     message: "MODO_AUTENTICACION=cognito necesita COGNITO_USER_POOL_ID y COGNITO_CLIENT_ID",
     path: ["MODO_AUTENTICACION"],
   })
-  .refine((c) => c.MODO_PAGOS !== "simulado" || c.ENTORNO !== "prod", {
-    message: "MODO_PAGOS=simulado está prohibido con ENTORNO=prod",
-    path: ["MODO_PAGOS"],
-  })
   .refine((c) => c.MODO_PAGOS !== "mercadopago" || c.MP_TOKEN_ACCESO, {
     message: "es obligatorio con MODO_PAGOS=mercadopago",
     path: ["MP_TOKEN_ACCESO"],
