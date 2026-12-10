@@ -1,9 +1,4 @@
 locals {
-  alb_ports = {
-    http  = 80
-    https = 443
-  }
-
   task_ports = { for port in var.service_ports : tostring(port) => port }
 }
 
@@ -29,14 +24,22 @@ resource "aws_security_group" "tasks" {
   })
 }
 
-resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  for_each = local.alb_ports
+# Solo entra tráfico desde CloudFront: así nadie se salta el WAF.
+data "aws_ec2_managed_prefix_lists" "cloudfront" {
+  filter {
+    name   = "prefix-list-name"
+    values = ["com.amazonaws.global.cloudfront.origin-facing"]
+  }
+}
 
+# Solo el puerto 80: la lista de CloudFront cuenta como 55 reglas y el límite del grupo es 60.
+resource "aws_vpc_security_group_ingress_rule" "alb_http" {
+  # checkov:skip=CKV_AWS_260:Falso positivo, el puerto 80 solo admite la lista de prefijos de CloudFront
   security_group_id = aws_security_group.alb.id
-  description       = "Allow public HTTP and HTTPS traffic to the ALB."
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = each.value
-  to_port           = each.value
+  description       = "Allow HTTP to the ALB only from CloudFront."
+  prefix_list_id    = one(data.aws_ec2_managed_prefix_lists.cloudfront.ids)
+  from_port         = 80
+  to_port           = 80
   ip_protocol       = "tcp"
   tags              = var.tags
 }

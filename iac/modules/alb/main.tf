@@ -4,6 +4,7 @@ locals {
 }
 
 resource "aws_lb" "this" {
+  # checkov:skip=CKV2_AWS_28:El WAF está en CloudFront y el ALB solo acepta tráfico desde CloudFront
   # checkov:skip=CKV_AWS_91:Se acepta en dev sin logs de acceso por costo; en prod se activarían
   # checkov:skip=CKV_AWS_150:Se acepta en dev sin protección de borrado para permitir terraform destroy; en prod se activaría
   name                       = substr(lower("${var.name_prefix}-alb"), 0, 32)
@@ -19,6 +20,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "this" {
+  # checkov:skip=CKV_AWS_378:El tráfico del ALB a las tareas va por HTTP dentro de la VPC; en prod se evaluaría TLS
   for_each = var.services
 
   name        = local.target_group_names[each.key]
