@@ -8,6 +8,13 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "main" {
+  # checkov:skip=CKV2_AWS_30:Por diseño no se registra cada consulta SQL (log_statement) para evitar volumen excesivo en CloudWatch y exposición de datos clínicos; se exportan logs del motor y upgrades
+  # checkov:skip=CKV_AWS_118:Se acepta en dev sin Enhanced Monitoring para evitar costo de métricas detalladas y rol IAM; en prod: configurar monitoring_interval = 60 y monitoring_role_arn
+  # checkov:skip=CKV_AWS_157:Se acepta en dev con Multi-AZ desactivado (multi_az = false) para no duplicar el costo de RDS; en prod: multi_az = true
+  # checkov:skip=CKV_AWS_293:Se acepta en dev con deletion_protection = false para permitir destruir y recrear el entorno con terraform destroy; en prod: deletion_protection = true
+  # checkov:skip=CKV_AWS_353:Se acepta en dev sin Performance Insights para mantener la instancia dentro del plan gratuito; en prod: performance_insights_enabled = true con retención cifrada con KMS
+  # checkov:skip=CKV_AWS_161:No aplica, la API se autentica contra PostgreSQL con usuario y contraseña gestionados por RDS en Secrets Manager (manage_master_user_password = true), no con tokens IAM
+
   identifier     = "${var.name_prefix}-postgres"
   engine         = "postgres"
   engine_version = var.engine_version
@@ -33,6 +40,8 @@ resource "aws_db_instance" "main" {
   maintenance_window         = "sun:08:30-sun:09:30"
   auto_minor_version_upgrade = true
 
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+
   deletion_protection       = var.deletion_protection
   skip_final_snapshot       = var.skip_final_snapshot
   final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name_prefix}-postgres-final"
@@ -46,6 +55,8 @@ resource "aws_db_instance" "main" {
 }
 
 resource "aws_dynamodb_table" "chat_connections" {
+  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+
   name         = "${var.name_prefix}-chat-conexiones"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "connectionId"
@@ -90,6 +101,8 @@ resource "aws_dynamodb_table" "chat_connections" {
 }
 
 resource "aws_dynamodb_table" "chat_messages" {
+  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+
   name         = "${var.name_prefix}-chat-mensajes"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "citaId"
@@ -119,6 +132,8 @@ resource "aws_dynamodb_table" "chat_messages" {
 }
 
 resource "aws_dynamodb_table" "appointment_priority" {
+  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+
   name         = "${var.name_prefix}-prioridad-citas"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "citaId"

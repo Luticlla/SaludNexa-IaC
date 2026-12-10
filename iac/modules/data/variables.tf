@@ -68,9 +68,9 @@ variable "skip_final_snapshot" {
 }
 
 variable "dynamodb_point_in_time_recovery" {
-  description = "Activar la recuperación a un punto en el tiempo de DynamoDB (cobra aparte)."
+  description = "Activar la recuperación a un punto en el tiempo de DynamoDB."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "tags" {
