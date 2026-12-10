@@ -4,9 +4,9 @@ locals {
 }
 
 resource "aws_lb" "this" {
-  # checkov:skip=CKV2_AWS_28:El WAF está en CloudFront y el ALB solo acepta tráfico desde CloudFront
-  # checkov:skip=CKV_AWS_91:Se acepta en dev sin logs de acceso por costo; en prod se activarían
-  # checkov:skip=CKV_AWS_150:Se acepta en dev sin protección de borrado para permitir terraform destroy; en prod se activaría
+  # checkov:skip=CKV2_AWS_28:Control compensatorio. El WAF está en CloudFront y el ALB solo admite tráfico de CloudFront
+  # checkov:skip=CKV_AWS_91:Riesgo aceptado. Sin logs de acceso del ALB por costo; las peticiones quedan en los logs de la API
+  # checkov:skip=CKV_AWS_150:Riesgo aceptado. Sin protección de borrado: dev y prod se destruyen con terraform destroy tras cada prueba
   name                       = substr(lower("${var.name_prefix}-alb"), 0, 32)
   internal                   = false
   load_balancer_type         = "application"
@@ -20,7 +20,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "this" {
-  # checkov:skip=CKV_AWS_378:El tráfico del ALB a las tareas va por HTTP dentro de la VPC; en prod se evaluaría TLS
+  # checkov:skip=CKV_AWS_378:Riesgo aceptado. Del ALB a las tareas se usa HTTP dentro de la VPC privada; el TLS termina en el ALB
   for_each = var.services
 
   name        = local.target_group_names[each.key]

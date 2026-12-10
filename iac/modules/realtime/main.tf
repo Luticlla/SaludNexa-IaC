@@ -1,6 +1,6 @@
 resource "aws_secretsmanager_secret" "chat" {
-  # checkov:skip=CKV2_AWS_57:La clave se rota a mano subiendo secret_string_wo_version; la rotación automática exige una Lambda de rotación y la API y el chat tendrían que aceptar dos claves a la vez
-  # checkov:skip=CKV_AWS_149:En dev se cifra con la clave administrada por AWS para no pagar una clave KMS propia; en prod: kms_key_id con una clave propia
+  # checkov:skip=CKV2_AWS_57:Riesgo aceptado. La clave del chat se rota a mano; la rotación automática exige una Lambda y que la API acepte dos claves a la vez
+  # checkov:skip=CKV_AWS_149:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
 
   name                    = "${var.name_prefix}/chat"
   description             = "Clave que firma y verifica los pases del chat (API y Lambda)."
@@ -43,7 +43,7 @@ resource "aws_apigatewayv2_integration" "lambda" {
 resource "aws_apigatewayv2_route" "this" {
   for_each = toset(["$connect", "$disconnect", "enviar", "historial", "$default"])
 
-  # checkov:skip=CKV_AWS_309:En un API WebSocket solo $connect admite autorizador; la Lambda valida en $connect un pase firmado con HMAC y vigencia corta que emite la API, y las demás rutas solo atienden conexiones ya aceptadas
+  # checkov:skip=CKV_AWS_309:Control compensatorio. Sin autorizador de API Gateway: la Lambda valida en $connect un pase firmado con HMAC y de vida corta; las demás rutas solo atienden conexiones ya aceptadas
 
   api_id    = aws_apigatewayv2_api.chat.id
   route_key = each.value
@@ -51,8 +51,8 @@ resource "aws_apigatewayv2_route" "this" {
 }
 
 resource "aws_apigatewayv2_stage" "chat" {
-  # checkov:skip=CKV2_AWS_51:El chat lo usa un navegador, que no puede presentar un certificado de cliente; la conexión se autoriza con el pase firmado que la Lambda valida en $connect
-  # checkov:skip=CKV_AWS_76:En dev los logs de la Lambda del chat bastan para depurar y los de acceso cuestan almacenamiento; en prod: activar access_log_settings hacia un log group cifrado con KMS
+  # checkov:skip=CKV2_AWS_51:Control compensatorio. Un navegador no presenta certificado de cliente; la conexión se autoriza con el pase firmado en $connect
+  # checkov:skip=CKV_AWS_76:Riesgo aceptado. Sin logs de acceso de API Gateway por costo; bastan los logs de la Lambda del chat
 
   api_id      = aws_apigatewayv2_api.chat.id
   name        = "v1"
@@ -149,11 +149,11 @@ resource "aws_cloudwatch_log_group" "chat" {
 }
 
 resource "aws_lambda_function" "chat" {
-  # checkov:skip=CKV_AWS_116:API Gateway invoca la Lambda de forma síncrona y recibe el error; una DLQ solo aplica a invocaciones asíncronas
-  # checkov:skip=CKV_AWS_117:Solo usa APIs públicas de servicios administrados de AWS (DynamoDB, Secrets Manager y API Gateway); ponerla en la VPC exigiría un NAT o endpoints con costo fijo mensual
-  # checkov:skip=CKV_AWS_173:Las variables de entorno solo llevan nombres de tablas y el ARN del secreto; la clave del chat se lee de Secrets Manager en tiempo de ejecución
-  # checkov:skip=CKV_AWS_115:La concurrencia ya está acotada en el origen por el límite de mensajes por segundo de la etapa de API Gateway (throttling_rate_limit)
-  # checkov:skip=CKV_AWS_272:La firma de código requiere AWS Signer y un perfil de firma; el código se despliega desde el pipeline del repositorio
+  # checkov:skip=CKV_AWS_116:No aplica. API Gateway invoca la Lambda de forma síncrona; una DLQ solo sirve para invocaciones asíncronas
+  # checkov:skip=CKV_AWS_117:Riesgo aceptado. Solo llama a APIs públicas de AWS; meterla en la VPC exige NAT o endpoints con costo fijo
+  # checkov:skip=CKV_AWS_173:No aplica. Las variables de entorno no llevan secretos: solo nombres de tablas y el ARN del secreto
+  # checkov:skip=CKV_AWS_115:Control compensatorio. La concurrencia se limita en API Gateway (throttling_rate_limit)
+  # checkov:skip=CKV_AWS_272:Riesgo aceptado. Sin firma de código (AWS Signer); el código solo se despliega desde el pipeline del repositorio
 
   function_name    = "${var.name_prefix}-chat"
   role             = aws_iam_role.chat.arn
@@ -186,8 +186,8 @@ resource "aws_lambda_function" "chat" {
 resource "aws_iam_role_policy" "api_chime" {
   for_each = toset(var.task_role_names)
 
-  # checkov:skip=CKV_AWS_290:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
-  # checkov:skip=CKV_AWS_355:Chime crea las reuniones con ARN aleatorios, así que no hay un recurso al cual limitar CreateMeeting antes de crearla
+  # checkov:skip=CKV_AWS_290:No aplica. Chime crea las reuniones con ARN aleatorios; no hay recurso al cual limitar CreateMeeting
+  # checkov:skip=CKV_AWS_355:No aplica. Chime crea las reuniones con ARN aleatorios; no hay recurso al cual limitar CreateMeeting
 
   name = "chime"
   role = each.value
