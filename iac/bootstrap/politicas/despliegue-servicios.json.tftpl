@@ -23,10 +23,22 @@
       "Resource": "arn:aws:lambda:${region}:${account_id}:event-source-mapping:*"
     },
     {
+      "Sid": "EsperarBorradoDeDisparadores",
+      "Effect": "Allow",
+      "Action": "lambda:GetEventSourceMapping",
+      "Resource": "*"
+    },
+    {
       "Sid": "GrupoDeRecordatorios",
       "Effect": "Allow",
       "Action": "scheduler:*",
       "Resource": "arn:aws:scheduler:${region}:${account_id}:schedule-group/${prefix}-*"
+    },
+    {
+      "Sid": "BorrarRecordatoriosDelGrupo",
+      "Effect": "Allow",
+      "Action": "scheduler:DeleteSchedule",
+      "Resource": "arn:aws:scheduler:${region}:${account_id}:schedule/${prefix}-*/*"
     },
     {
       "Sid": "IdentidadesSes",

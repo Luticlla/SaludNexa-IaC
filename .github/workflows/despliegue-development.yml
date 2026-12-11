@@ -6,6 +6,7 @@ on:
     branches: [development]
     paths:
       - "iac/**"
+      - "!iac/bootstrap/**"
       - "backend/**"
       - "frontend/**"
       - "lambdas/**"
