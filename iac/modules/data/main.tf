@@ -35,8 +35,8 @@ resource "aws_db_instance" "main" {
   multi_az               = var.multi_az
 
   backup_retention_period = var.backup_retention_days
-  # Horas UTC: respaldo de 2 a 3 a. m. y parches los domingos de 3:30 a 4:30 a. m. en Perú.
-  backup_window              = "07:00-08:00"
+  # Horas UTC: respaldo de 0 a 1 a. m. y parches los domingos de 3:30 a 4:30 a. m. en Perú.
+  backup_window              = "05:00-06:00"
   maintenance_window         = "sun:08:30-sun:09:30"
   auto_minor_version_upgrade = true
 

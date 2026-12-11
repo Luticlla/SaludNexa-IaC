@@ -146,6 +146,30 @@ variable "test_emails" {
   default     = []
 }
 
+variable "mp_credentials" {
+  description = "Tipo de credenciales de Mercado Pago (MP_CREDENCIALES): prueba o produccion. Solo se usa con enable_mercadopago."
+  type        = string
+  default     = "prueba"
+}
+
+variable "rds_multi_az" {
+  description = "RDS con standby en la otra zona (Multi-AZ)."
+  type        = bool
+  default     = false
+}
+
+variable "rds_backup_retention_days" {
+  description = "Días de respaldo automático de RDS. El plan gratuito de AWS rechaza más de 1."
+  type        = number
+  default     = 1
+}
+
+variable "secret_recovery_days" {
+  description = "Días de recuperación del secreto del chat tras borrarlo. 0: se borra al instante y el siguiente despliegue puede recrearlo con el mismo nombre."
+  type        = number
+  default     = 0
+}
+
 variable "enable_sms" {
   description = "La Lambda notificar también envía SMS."
   type        = bool
