@@ -43,7 +43,10 @@ locals {
   api_secrets = merge(
     var.enable_data ? { BD_CONTRASENA = "${module.data[0].rds_master_secret_arn}:password::" } : {},
     var.enable_realtime ? { CHAT_SECRETO = module.realtime[0].chat_secret_arn } : {},
-    var.enable_mercadopago ? { MP_TOKEN_ACCESO = data.aws_secretsmanager_secret.mercadopago[0].arn } : {},
+    var.enable_mercadopago ? {
+      MP_TOKEN_ACCESO    = "${data.aws_secretsmanager_secret.mercadopago[0].arn}:token::"
+      MP_SECRETO_WEBHOOK = "${data.aws_secretsmanager_secret.mercadopago[0].arn}:webhook::"
+    } : {},
   )
 
   common_tags = merge(

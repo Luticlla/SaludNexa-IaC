@@ -195,9 +195,9 @@ resource "aws_secretsmanager_secret" "mercadopago" {
   for_each = local.environments
 
   # checkov:skip=CKV_AWS_149:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
-  # checkov:skip=CKV2_AWS_57:Riesgo aceptado. El token de Mercado Pago se carga a mano con put-secret-value; la rotación automática exige una Lambda de rotación
+  # checkov:skip=CKV2_AWS_57:Riesgo aceptado. Las credenciales de Mercado Pago se cargan a mano con put-secret-value; la rotación automática exige una Lambda de rotación
   name        = "saludnexa/${each.key}/mercadopago"
-  description = "Access Token de Mercado Pago que usa la API (MP_TOKEN_ACCESO)."
+  description = "Credenciales de Mercado Pago que usa la API: JSON con token (MP_TOKEN_ACCESO) y webhook (MP_SECRETO_WEBHOOK)."
 }
 
 # Una política administrada admite 6144 caracteres: los servicios de la aplicación van aparte.
