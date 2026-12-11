@@ -195,3 +195,8 @@ output "cognito" {
     client_id    = module.auth[0].user_pool_client_id
   }, null)
 }
+
+output "modo_pagos" {
+  description = "Modo de pagos de la API (mercadopago o simulado); la página se compila con el mismo."
+  value       = local.api_environment.MODO_PAGOS
+}

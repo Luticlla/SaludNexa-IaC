@@ -1,0 +1,235 @@
+name: Desplegar un ambiente
+
+on:
+  workflow_call:
+    inputs:
+      ambiente:
+        description: Ambiente a desplegar (dev o prod).
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  desplegar:
+    name: Aplicar la infraestructura de SaludNexa en ${{ inputs.ambiente }} usando OIDC
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    concurrency:
+      group: despliegue-terraform-${{ inputs.ambiente }}
+      cancel-in-progress: false
+    env:
+      TF_VAR_image_tag: ${{ github.sha }}
+      TF_VAR_sender_email: ${{ vars.SENDER_EMAIL }}
+      TF_VAR_test_emails: ${{ vars.TEST_EMAILS || '[]' }}
+    defaults:
+      run:
+        working-directory: iac/envs/${{ inputs.ambiente }}
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+          # Sin el envoltorio, "terraform output -raw" devuelve solo el valor.
+          terraform_wrapper: false
+
+      - name: Asumir el rol de AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verificar el formato de los archivos Terraform
+        run: terraform fmt -check
+
+      - name: Inicializar Terraform con el backend s3
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=saludnexa/${{ inputs.ambiente }}/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Validar la configuracion de Terraform
+        run: terraform validate
+
+      # ECS necesita la imagen ya subida para arrancar, y para subirla el repositorio debe existir.
+      - name: Crear el repositorio de ECR
+        run: terraform apply -input=false -auto-approve -target=module.ecr
+
+      - name: Construir y subir la imagen de la API
+        run: |
+          repositorio=$(terraform output -raw ecr_repository_url)
+          if aws ecr describe-images --repository-name "$(terraform output -raw ecr_repository_name)" \
+            --image-ids imageTag="$TF_VAR_image_tag" >/dev/null 2>&1; then
+            echo "La imagen $TF_VAR_image_tag ya existe en ECR"
+            exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${repositorio%%/*}"
+          docker build --platform linux/amd64 -t "$repositorio:$TF_VAR_image_tag" "$GITHUB_WORKSPACE/backend"
+          docker push "$repositorio:$TF_VAR_image_tag"
+
+      - name: Generar el plan de Terraform
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Aplicar el plan de Terraform
+        run: terraform apply -input=false tfplan
+
+      - name: Leer las salidas de Terraform
+        id: salidas
+        run: |
+          salidas=$(terraform output -json)
+          leer() { echo "$salidas" | jq -r "$1 // empty"; }
+          {
+            echo "bucket=$(leer '.web_bucket_name.value')"
+            echo "distribucion=$(leer '.cloudfront_distribution_id.value')"
+            echo "modo_pagos=$(leer '.modo_pagos.value')"
+            echo "user_pool_id=$(leer '.cognito.value.user_pool_id')"
+            echo "client_id=$(leer '.cognito.value.client_id')"
+            echo "rds=$(leer '.rds_address.value')"
+            echo "cluster=$(leer '.cluster_name.value')"
+            echo "tarea=$(leer '.task_definition_arns.value["usuarios-svc"]')"
+            echo "subredes=$(echo "$salidas" | jq -r '.app_subnet_ids.value | join(",")')"
+            echo "sg_tareas=$(leer '.tasks_security_group_id.value')"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Instalar Node.js
+        if: steps.salidas.outputs.bucket != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.13.1"
+
+      # La página toma el modo de pagos de Terraform para que siempre coincida con el de la API.
+      - name: Compilar y publicar la página
+        if: steps.salidas.outputs.bucket != ''
+        working-directory: frontend
+        env:
+          VITE_MODO_PAGOS: ${{ steps.salidas.outputs.modo_pagos }}
+          VITE_MP_CLAVE_PUBLICA: ${{ vars.VITE_MP_CLAVE_PUBLICA }}
+          VITE_COGNITO_USER_POOL_ID: ${{ steps.salidas.outputs.user_pool_id }}
+          VITE_COGNITO_CLIENT_ID: ${{ steps.salidas.outputs.client_id }}
+        run: |
+          npm ci
+          npm run build
+          aws s3 sync dist "s3://${{ steps.salidas.outputs.bucket }}" --delete
+          aws cloudfront create-invalidation --distribution-id "${{ steps.salidas.outputs.distribucion }}" --paths "/*"
+
+      - name: Crear los usuarios demo en Cognito y recoger sus sub
+        id: cognito
+        if: steps.salidas.outputs.user_pool_id != '' && steps.salidas.outputs.rds != ''
+        working-directory: .
+        env:
+          USER_POOL_ID: ${{ steps.salidas.outputs.user_pool_id }}
+          CLAVE_USUARIOS_DEMO: ${{ secrets.CLAVE_USUARIOS_DEMO }}
+        run: |
+          if [ -z "$CLAVE_USUARIOS_DEMO" ]; then
+            echo "Error: falta el secreto CLAVE_USUARIOS_DEMO en el ambiente ${{ inputs.ambiente }}." >&2
+            exit 1
+          fi
+
+          USUARIOS='[
+            {"correo":"ana.torres@correo.test","nombres":"Ana Lucía Torres Mendoza","grupo":"paciente"},
+            {"correo":"jmrodriguez@correo.test","nombres":"José Manuel Rodríguez Paredes","grupo":"paciente"},
+            {"correo":"mafe.sanchez@correo.test","nombres":"María Fernanda Sánchez Cruz","grupo":"paciente"},
+            {"correo":"pedro.alvarado@correo.test","nombres":"Pedro Alvarado Linares","grupo":"paciente"},
+            {"correo":"lvega@saludnexa.test","nombres":"Luis Alberto Vega Castillo","grupo":"medico"},
+            {"correo":"rquispe@saludnexa.test","nombres":"Rosa Elena Quispe Huamán","grupo":"medico"},
+            {"correo":"jchavez@saludnexa.test","nombres":"Jorge Chávez Ramírez","grupo":"medico"},
+            {"correo":"czapata@saludnexa.test","nombres":"Carmen Zapata Ruiz","grupo":"medico"},
+            {"correo":"mdiaz@saludnexa.test","nombres":"Marco Antonio Díaz Salazar","grupo":"gerencia"}
+          ]'
+
+          SUBS_JSON='{}'
+          while IFS= read -r item; do
+            CORREO=$(echo "$item" | jq -r '.correo')
+            NOMBRES=$(echo "$item" | jq -r '.nombres')
+            GRUPO=$(echo "$item" | jq -r '.grupo')
+
+            if ! aws cognito-idp admin-get-user --user-pool-id "$USER_POOL_ID" --username "$CORREO" >/dev/null 2>&1; then
+              aws cognito-idp admin-create-user \
+                --user-pool-id "$USER_POOL_ID" \
+                --username "$CORREO" \
+                --user-attributes "Name=email,Value=$CORREO" "Name=email_verified,Value=true" "Name=name,Value=$NOMBRES" \
+                --message-action SUPPRESS >/dev/null
+            fi
+            aws cognito-idp admin-set-user-password \
+              --user-pool-id "$USER_POOL_ID" --username "$CORREO" --password "$CLAVE_USUARIOS_DEMO" --permanent
+            aws cognito-idp admin-add-user-to-group \
+              --user-pool-id "$USER_POOL_ID" --username "$CORREO" --group-name "$GRUPO"
+
+            SUB=$(aws cognito-idp admin-get-user --user-pool-id "$USER_POOL_ID" --username "$CORREO" \
+              --query "UserAttributes[?Name=='sub'].Value | [0]" --output text)
+            if [ -z "$SUB" ] || [ "$SUB" = "None" ]; then
+              echo "Error: no se pudo leer el sub de $CORREO" >&2
+              exit 1
+            fi
+            SUBS_JSON=$(echo "$SUBS_JSON" | jq -c --arg c "$CORREO" --arg s "$SUB" '. + {($c): $s}')
+          done < <(echo "$USUARIOS" | jq -c '.[]')
+
+          {
+            echo "subs_json<<EOF_SUBS"
+            echo "$SUBS_JSON"
+            echo "EOF_SUBS"
+          } >> "$GITHUB_OUTPUT"
+
+      # La RDS está en una subred privada: las migraciones corren como una tarea de ECS dentro de la VPC.
+      - name: Ejecutar migraciones, semilla y actualización de sub en ECS
+        if: steps.cognito.outcome == 'success'
+        working-directory: .
+        env:
+          CLUSTER: ${{ steps.salidas.outputs.cluster }}
+          TAREA: ${{ steps.salidas.outputs.tarea }}
+          SUBREDES: ${{ steps.salidas.outputs.subredes }}
+          SG_TAREAS: ${{ steps.salidas.outputs.sg_tareas }}
+          USUARIOS_SUBS: ${{ steps.cognito.outputs.subs_json }}
+        run: |
+          CAMBIOS=$(jq -nc --arg subs "$USUARIOS_SUBS" '{
+            containerOverrides: [{
+              name: "usuarios-svc",
+              command: ["node", "src/migrar.js", "--semillas", "--subs"],
+              environment: [{ name: "USUARIOS_SUBS", value: $subs }]
+            }]
+          }')
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --task-definition "$TAREA" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBREDES],securityGroups=[$SG_TAREAS],assignPublicIp=DISABLED}" \
+            --overrides "$CAMBIOS" \
+            --query "tasks[0].taskArn" \
+            --output text)
+          if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" = "None" ]; then
+            echo "Error: aws ecs run-task no devolvió un taskArn." >&2
+            exit 1
+          fi
+
+          echo "Esperando a que termine la tarea: $TASK_ARN"
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$TASK_ARN"
+
+          INFO=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$TASK_ARN" --output json)
+          EXIT_CODE=$(echo "$INFO" | jq -r '.tasks[0].containers[] | select(.name == "usuarios-svc") | .exitCode // empty')
+          MOTIVO=$(echo "$INFO" | jq -r '.tasks[0].stoppedReason // "sin detalle"')
+          GRUPO_LOGS="/ecs/saludnexa-${{ inputs.ambiente }}/usuarios-svc"
+
+          echo "Logs de la tarea ($GRUPO_LOGS):"
+          aws logs get-log-events \
+            --log-group-name "$GRUPO_LOGS" \
+            --log-stream-name "ecs/usuarios-svc/${TASK_ARN##*/}" \
+            --query "events[].message" \
+            --output text | tr '\t' '\n' || true
+
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "Error: la tarea falló (exitCode=${EXIT_CODE:-vacío}, motivo=$MOTIVO)." >&2
+            exit 1
+          fi
+
+      - name: Avisar si se saltaron los usuarios y las migraciones
+        if: steps.salidas.outputs.user_pool_id == '' || steps.salidas.outputs.rds == ''
+        run: echo "::warning::Cognito o RDS están apagados en ${{ inputs.ambiente }}; no se crearon usuarios ni se migró la base."
