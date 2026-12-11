@@ -4,6 +4,13 @@ run-name: Despliegue en prod del commit ${{ github.sha }}
 on:
   push:
     branches: [main]
+    paths:
+      - "iac/**"
+      - "backend/**"
+      - "frontend/**"
+      - "lambdas/**"
+      - ".github/workflows/desplegar.yml"
+      - ".github/workflows/despliegue-produccion.yml"
   workflow_dispatch:
 
 permissions:
