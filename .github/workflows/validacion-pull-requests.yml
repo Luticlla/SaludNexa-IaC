@@ -33,6 +33,14 @@ jobs:
         working-directory: iac/envs/dev
         run: terraform validate
 
+      - name: Inicializar prod sin backend
+        working-directory: iac/envs/prod
+        run: terraform init -backend=false -input=false
+
+      - name: Validar la configuracion de prod
+        working-directory: iac/envs/prod
+        run: terraform validate
+
       - name: Inicializar el bootstrap sin backend
         working-directory: iac/bootstrap
         run: terraform init -backend=false -input=false
@@ -182,3 +190,40 @@ jobs:
         with:
           name: reporte-checkov
           path: result.xml
+
+  infracost:
+    name: Estimar el cambio de costo con Infracost
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - name: Avisar si falta la API key
+        if: env.INFRACOST_API_KEY == ''
+        run: echo "::warning::Falta el secreto INFRACOST_API_KEY; no se estima el costo."
+
+      - name: Descargar la rama del pull request
+        if: env.INFRACOST_API_KEY != ''
+        uses: actions/checkout@v7
+        with:
+          path: head
+
+      - name: Descargar la rama base
+        if: env.INFRACOST_API_KEY != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+
+      - name: Comentar el cambio de costo en el pull request
+        if: env.INFRACOST_API_KEY != ''
+        uses: infracost/actions/diff@3f0330564835ed8a092f41452a849aab48c3d53b # v5.0.2
+        env:
+          INFRACOST_CI_DISABLE_DASHBOARD: "true"
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+          version: "2.1.14"
+          base-path: base
+          head-path: head
