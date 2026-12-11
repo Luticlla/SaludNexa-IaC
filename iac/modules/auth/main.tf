@@ -78,8 +78,8 @@ resource "aws_backup_plan" "daily" {
   rule {
     rule_name         = "diario"
     target_vault_name = aws_backup_vault.this.name
-    # 5 a. m. en Perú: una hora después de la ventana de respaldo automático de RDS, para que no choquen.
-    schedule = "cron(0 10 * * ? *)"
+    # 2 a. m. en Perú: después de la ventana de respaldo automático de RDS, para que no choquen.
+    schedule = "cron(0 7 * * ? *)"
 
     lifecycle {
       delete_after = var.backup_retention_days
