@@ -4,9 +4,24 @@ data "aws_secretsmanager_secret" "mercadopago" {
   name = "${lower(var.project)}/${var.environment}/mercadopago"
 }
 
+data "aws_route53_zone" "main" {
+  count = var.domain_name == null ? 0 : 1
+
+  name = var.domain_name
+}
+
+data "aws_acm_certificate" "main" {
+  count = var.domain_name == null ? 0 : 1
+
+  domain      = var.domain_name
+  statuses    = ["ISSUED"]
+  most_recent = true
+}
+
 locals {
-  name_prefix   = lower("${var.project}-${var.environment}")
-  service_names = toset(keys(var.services))
+  name_prefix     = lower("${var.project}-${var.environment}")
+  certificate_arn = try(data.aws_acm_certificate.main[0].arn, "")
+  service_names   = toset(keys(var.services))
 
   api_environment = merge(
     {
@@ -82,6 +97,7 @@ module "security" {
   name_prefix   = local.name_prefix
   vpc_id        = module.network.vpc_id
   service_ports = toset([for service in values(var.services) : service.port])
+  alb_port      = local.certificate_arn == "" ? 80 : 443
   tags          = local.common_tags
 }
 
@@ -146,9 +162,15 @@ module "edge" {
   count  = var.enable_edge ? 1 : 0
   source = "../../modules/edge"
 
-  name_prefix          = local.name_prefix
-  alb_dns_name         = module.alb.alb_dns_name
-  enable_waf           = var.enable_waf
+  name_prefix  = local.name_prefix
+  alb_dns_name = module.alb.alb_dns_name
+  alb_zone_id  = module.alb.alb_zone_id
+  enable_waf   = var.enable_waf
+  domain = var.domain_name == null ? null : {
+    name            = "${var.environment}.${var.domain_name}"
+    zone_id         = data.aws_route53_zone.main[0].zone_id
+    certificate_arn = local.certificate_arn
+  }
   bucket_force_destroy = true
   tags                 = local.common_tags
 }
@@ -221,7 +243,7 @@ module "alb" {
   vpc_id                     = module.network.vpc_id
   public_subnet_ids          = module.network.public_subnet_ids
   security_group_id          = module.security.alb_security_group_id
-  certificate_arn            = var.certificate_arn
+  certificate_arn            = local.certificate_arn
   services                   = var.services
   health_check_path          = var.health_check_path
   health_check_matcher       = var.health_check_matcher

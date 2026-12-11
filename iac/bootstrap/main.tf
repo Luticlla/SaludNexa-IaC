@@ -7,8 +7,12 @@ locals {
       prefix     = "saludnexa-${env}"
       state_key  = "saludnexa/${env}/terraform.tfstate"
       github_sub = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repository}@${var.github_repository_id}:environment:${env}"
+      site       = env == "prod" ? var.domain_name : "${env}.${var.domain_name}"
     }
   }
+
+  # Nombres que usa edge en cada ambiente: la página, www y el origen hacia el ALB.
+  site_names = { for env, e in local.environments : env => [e.site, "www.${e.site}", "origen.${e.site}"] }
 }
 
 moved {
@@ -289,10 +293,10 @@ resource "aws_route53_zone" "main" {
   }
 }
 
-# ACM lo emite solo cuando el registrador apunte a los NS de la zona; envs/prod lo busca ya emitido.
+# ACM lo emite solo cuando el registrador apunte a los NS de la zona; cada envs/<ambiente> lo busca ya emitido.
 resource "aws_acm_certificate" "main" {
   domain_name               = var.domain_name
-  subject_alternative_names = ["www.${var.domain_name}", "origen.${var.domain_name}"]
+  subject_alternative_names = [for nombre in flatten(values(local.site_names)) : nombre if nombre != var.domain_name]
   validation_method         = "DNS"
 
   lifecycle {
@@ -312,7 +316,14 @@ resource "aws_route53_record" "certificate_validation" {
   ttl     = 300
 }
 
-data "aws_iam_policy_document" "prod_domain" {
+moved {
+  from = aws_iam_role_policy.prod_domain
+  to   = aws_iam_role_policy.domain["prod"]
+}
+
+data "aws_iam_policy_document" "domain" {
+  for_each = local.environments
+
   statement {
     sid       = "BuscarZonaYCertificado"
     actions   = ["route53:ListHostedZones", "route53:ListHostedZonesByName", "acm:ListCertificates"]
@@ -321,8 +332,21 @@ data "aws_iam_policy_document" "prod_domain" {
 
   statement {
     sid       = "RegistrosDelDominio"
-    actions   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ChangeResourceRecordSets", "route53:ListTagsForResource"]
+    actions   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ListTagsForResource"]
     resources = [aws_route53_zone.main.arn]
+  }
+
+  # Cada ambiente solo cambia sus propios registros: dev no puede tocar los de prod.
+  statement {
+    sid       = "RegistrosDelAmbiente"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [aws_route53_zone.main.arn]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = local.site_names[each.key]
+    }
   }
 
   statement {
@@ -338,8 +362,10 @@ data "aws_iam_policy_document" "prod_domain" {
   }
 }
 
-resource "aws_iam_role_policy" "prod_domain" {
+resource "aws_iam_role_policy" "domain" {
+  for_each = local.environments
+
   name   = "dominio"
-  role   = aws_iam_role.github_deploy["prod"].id
-  policy = data.aws_iam_policy_document.prod_domain.json
+  role   = aws_iam_role.github_deploy[each.key].id
+  policy = data.aws_iam_policy_document.domain[each.key].json
 }
