@@ -42,10 +42,10 @@ moved {
 }
 
 resource "aws_s3_bucket" "state" {
-  # checkov:skip=CKV_AWS_145:El estado se cifra con AES256 administrado por S3; una clave KMS propia agrega costo y una dependencia para leer el estado, y se evaluará en producción
-  # checkov:skip=CKV2_AWS_62:Nadie consume eventos de este bucket: solo guarda el estado de Terraform y su bloqueo
-  # checkov:skip=CKV_AWS_144:El estado se protege con versionado y conserva 90 días las versiones anteriores; replicarlo a otra región duplicaría el costo en un entorno de pruebas
-  # checkov:skip=CKV_AWS_18:El bucket bloquea el acceso público y exige TLS; registrar el acceso exigiría otro bucket solo para logs
+  # checkov:skip=CKV_AWS_145:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
+  # checkov:skip=CKV2_AWS_62:No aplica. Nadie consume eventos del bucket del estado
+  # checkov:skip=CKV_AWS_144:Riesgo aceptado. El estado tiene versionado de 90 días; replicarlo a otra región duplica el costo
+  # checkov:skip=CKV_AWS_18:Control compensatorio. El bucket bloquea el acceso público y exige TLS; registrar el acceso exige otro bucket
   bucket = var.state_bucket_name
 
   lifecycle {
@@ -194,8 +194,8 @@ resource "aws_iam_policy" "deploy" {
 resource "aws_secretsmanager_secret" "mercadopago" {
   for_each = local.environments
 
-  # checkov:skip=CKV_AWS_149:El secreto guarda un token de prueba y se cifra con la clave administrada por AWS; una clave KMS propia se evaluará al pasar a producción
-  # checkov:skip=CKV2_AWS_57:El administrador carga el token a mano con put-secret-value; la rotación automática exigiría una Lambda de rotación y no se justifica para un token de prueba
+  # checkov:skip=CKV_AWS_149:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
+  # checkov:skip=CKV2_AWS_57:Riesgo aceptado. El token de Mercado Pago se carga a mano con put-secret-value; la rotación automática exige una Lambda de rotación
   name        = "saludnexa/${each.key}/mercadopago"
   description = "Access Token de Mercado Pago que usa la API (MP_TOKEN_ACCESO)."
 }
@@ -279,8 +279,8 @@ resource "aws_iam_group_policy" "team_state_lock" {
 }
 
 resource "aws_route53_zone" "main" {
-  # checkov:skip=CKV2_AWS_38:DNSSEC exige publicar un registro DS en el registrador gratuito, que no lo garantiza; se evaluará con un dominio propio
-  # checkov:skip=CKV2_AWS_39:Registrar las consultas DNS en CloudWatch agrega costo y no lo exige ningún control del proyecto
+  # checkov:skip=CKV2_AWS_38:Riesgo aceptado. DNSSEC exige un registro DS en el registrador gratuito, que no lo garantiza
+  # checkov:skip=CKV2_AWS_39:Riesgo aceptado. Registrar las consultas DNS agrega costo y el proyecto no lo exige
   name    = var.domain_name
   comment = "Dominio de SaludNexa en prod; los NS se copian en el registrador."
 

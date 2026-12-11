@@ -10,18 +10,46 @@ locals {
 }
 
 resource "aws_s3_bucket" "web" {
-  # checkov:skip=CKV_AWS_145:Se acepta en dev el cifrado AES256 de S3; en prod se usaría una clave KMS propia
-  # checkov:skip=CKV2_AWS_61:No aplica, el bucket solo guarda la página estática vigente
-  # checkov:skip=CKV2_AWS_62:No aplica, ningún proceso reacciona a cambios en el bucket
-  # checkov:skip=CKV_AWS_144:No aplica, la página se puede volver a generar desde el repositorio
-  # checkov:skip=CKV_AWS_18:No aplica, el bucket es privado y solo CloudFront lee sus objetos
-  # checkov:skip=CKV_AWS_21:No aplica, las versiones de la página están en el repositorio
+  # checkov:skip=CKV_AWS_145:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
+  # checkov:skip=CKV2_AWS_62:No aplica. Ningún proceso reacciona a cambios en el bucket
+  # checkov:skip=CKV_AWS_144:No aplica. La página se vuelve a generar desde el repositorio
+  # checkov:skip=CKV_AWS_18:Control compensatorio. El bucket es privado y solo CloudFront lee sus objetos
   bucket_prefix = "${var.name_prefix}-web-"
   force_destroy = var.bucket_force_destroy
 
   tags = merge(var.tags, {
     Name = "${var.name_prefix}-web"
   })
+}
+
+resource "aws_s3_bucket_versioning" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# Las versiones anteriores permiten volver atrás tras un despliegue roto; se borran a los 7 días.
+resource "aws_s3_bucket_lifecycle_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    id     = "expirar-versiones-antiguas"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.web]
 }
 
 resource "aws_s3_bucket_public_access_block" "web" {
@@ -95,13 +123,13 @@ resource "aws_cloudfront_function" "strip_api" {
 }
 
 resource "aws_cloudfront_distribution" "this" {
-  # checkov:skip=CKV_AWS_86:Se acepta en dev sin logs de acceso por costo; en prod se activarían
-  # checkov:skip=CKV_AWS_310:No aplica, el proyecto no tiene un origen secundario
-  # checkov:skip=CKV_AWS_374:No aplica, no se requiere restringir el acceso por país
-  # checkov:skip=CKV_AWS_174:Sin dominio propio no se puede exigir TLS 1.2 (RNF-16)
-  # checkov:skip=CKV2_AWS_42:Sin dominio propio se usa el certificado de CloudFront (RNF-16)
-  # checkov:skip=CKV2_AWS_47:Falso positivo, la regla de Log4j está en el bloque dynamic del WAF
-  # checkov:skip=CKV2_AWS_32:Falso positivo, usa SecurityHeadersPolicy por su ID
+  # checkov:skip=CKV_AWS_86:Riesgo aceptado. Sin logs de acceso de CloudFront por costo; quedan las métricas de CloudFront y del WAF
+  # checkov:skip=CKV_AWS_310:No aplica. Cada ruta tiene un solo origen
+  # checkov:skip=CKV_AWS_374:No aplica. El servicio no restringe el acceso por país
+  # checkov:skip=CKV_AWS_174:Riesgo aceptado. Dev no tiene dominio y usa el certificado de CloudFront. En prod: TLS 1.2 con el certificado del dominio
+  # checkov:skip=CKV2_AWS_42:Riesgo aceptado. Dev no tiene dominio y usa el certificado de CloudFront. En prod: certificado de ACM del dominio
+  # checkov:skip=CKV2_AWS_47:Falso positivo. La regla de Log4j está en el bloque dynamic del WAF
+  # checkov:skip=CKV2_AWS_32:Falso positivo. Usa la política administrada SecurityHeadersPolicy por su ID
   enabled             = true
   comment             = "SaludNexa ${var.name_prefix}"
   default_root_object = "index.html"
@@ -178,8 +206,8 @@ resource "aws_cloudfront_distribution" "this" {
 }
 
 resource "aws_wafv2_web_acl" "this" {
-  # checkov:skip=CKV_AWS_192:Falso positivo, AWSManagedRulesKnownBadInputsRuleSet está en el bloque dynamic
-  # checkov:skip=CKV2_AWS_31:Se acepta en dev sin logs del WAF por costo; en prod se activarían 
+  # checkov:skip=CKV_AWS_192:Falso positivo. AWSManagedRulesKnownBadInputsRuleSet está en el bloque dynamic
+  # checkov:skip=CKV2_AWS_31:Riesgo aceptado. Sin logs del WAF por costo; quedan sus métricas en CloudWatch
   count = var.enable_waf ? 1 : 0
 
   name  = "${var.name_prefix}-waf"

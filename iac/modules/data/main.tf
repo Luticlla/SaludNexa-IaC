@@ -8,12 +8,12 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "aws_db_instance" "main" {
-  # checkov:skip=CKV2_AWS_30:Por diseño no se registra cada consulta SQL (log_statement) para evitar volumen excesivo en CloudWatch y exposición de datos clínicos; se exportan logs del motor y upgrades
-  # checkov:skip=CKV_AWS_118:Se acepta en dev sin Enhanced Monitoring para evitar costo de métricas detalladas y rol IAM; en prod: configurar monitoring_interval = 60 y monitoring_role_arn
-  # checkov:skip=CKV_AWS_157:Se acepta en dev con Multi-AZ desactivado (multi_az = false) para no duplicar el costo de RDS; en prod: multi_az = true
-  # checkov:skip=CKV_AWS_293:Se acepta en dev con deletion_protection = false para permitir destruir y recrear el entorno con terraform destroy; en prod: deletion_protection = true
-  # checkov:skip=CKV_AWS_353:Se acepta en dev sin Performance Insights para mantener la instancia dentro del plan gratuito; en prod: performance_insights_enabled = true con retención cifrada con KMS
-  # checkov:skip=CKV_AWS_161:No aplica, la API se autentica contra PostgreSQL con usuario y contraseña gestionados por RDS en Secrets Manager (manage_master_user_password = true), no con tokens IAM
+  # checkov:skip=CKV2_AWS_30:Riesgo aceptado. No se registra cada consulta SQL para no exponer datos clínicos en los logs; se exportan los logs del motor
+  # checkov:skip=CKV_AWS_118:Riesgo aceptado. Sin Enhanced Monitoring por costo; bastan las métricas estándar de CloudWatch
+  # checkov:skip=CKV_AWS_157:Riesgo aceptado. Dev usa una sola zona por costo. En prod: multi_az = true
+  # checkov:skip=CKV_AWS_293:Riesgo aceptado. Sin protección de borrado: dev y prod se destruyen con terraform destroy tras cada prueba
+  # checkov:skip=CKV_AWS_353:Riesgo aceptado. Sin Performance Insights por costo; bastan las métricas estándar de CloudWatch
+  # checkov:skip=CKV_AWS_161:No aplica. La API usa usuario y contraseña de Secrets Manager (manage_master_user_password), no tokens IAM
 
   identifier     = "${var.name_prefix}-postgres"
   engine         = "postgres"
@@ -55,7 +55,7 @@ resource "aws_db_instance" "main" {
 }
 
 resource "aws_dynamodb_table" "chat_connections" {
-  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+  # checkov:skip=CKV_AWS_119:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
 
   name         = "${var.name_prefix}-chat-conexiones"
   billing_mode = "PAY_PER_REQUEST"
@@ -101,7 +101,7 @@ resource "aws_dynamodb_table" "chat_connections" {
 }
 
 resource "aws_dynamodb_table" "chat_messages" {
-  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+  # checkov:skip=CKV_AWS_119:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
 
   name         = "${var.name_prefix}-chat-mensajes"
   billing_mode = "PAY_PER_REQUEST"
@@ -132,7 +132,7 @@ resource "aws_dynamodb_table" "chat_messages" {
 }
 
 resource "aws_dynamodb_table" "appointment_priority" {
-  # checkov:skip=CKV_AWS_119:Se acepta en dev el cifrado administrado por AWS para no pagar una clave KMS propia; en prod: configurar kms_key_arn en server_side_encryption
+  # checkov:skip=CKV_AWS_119:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
 
   name         = "${var.name_prefix}-prioridad-citas"
   billing_mode = "PAY_PER_REQUEST"

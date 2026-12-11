@@ -3,7 +3,7 @@ locals {
 }
 
 resource "aws_security_group" "alb" {
-  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna al ALB desde envs/dev
+  # checkov:skip=CKV2_AWS_5:Falso positivo. Se asigna al ALB desde envs/<ambiente>
   name        = "${var.name_prefix}-alb-sg"
   description = "Controls traffic to and from the public ALB."
   vpc_id      = var.vpc_id
@@ -14,7 +14,7 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_security_group" "tasks" {
-  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a las tareas de ECS desde envs/dev
+  # checkov:skip=CKV2_AWS_5:Falso positivo. Se asigna a las tareas de ECS desde envs/<ambiente>
   name        = "${var.name_prefix}-tasks-sg"
   description = "Controls traffic to and from the ECS tasks."
   vpc_id      = var.vpc_id
@@ -34,7 +34,7 @@ data "aws_ec2_managed_prefix_lists" "cloudfront" {
 
 # Solo el puerto 80: la lista de CloudFront cuenta como 55 reglas y el límite del grupo es 60.
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  # checkov:skip=CKV_AWS_260:Falso positivo, el puerto 80 solo admite la lista de prefijos de CloudFront
+  # checkov:skip=CKV_AWS_260:Falso positivo. El puerto del ALB solo admite la lista de prefijos de CloudFront
   security_group_id = aws_security_group.alb.id
   description       = "Allow HTTP to the ALB only from CloudFront."
   prefix_list_id    = one(data.aws_ec2_managed_prefix_lists.cloudfront.ids)
@@ -77,7 +77,7 @@ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
 }
 
 resource "aws_security_group" "rds" {
-  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a RDS desde envs/dev
+  # checkov:skip=CKV2_AWS_5:Falso positivo. Se asigna a RDS desde envs/<ambiente>
   name        = "${var.name_prefix}-rds-sg"
   description = "Base de datos PostgreSQL: solo acepta a las tareas de ECS."
   vpc_id      = var.vpc_id
@@ -98,7 +98,7 @@ resource "aws_vpc_security_group_ingress_rule" "rds_from_tasks" {
 }
 
 resource "aws_security_group" "endpoints" {
-  # checkov:skip=CKV2_AWS_5:Falso positivo, se asigna a los VPC endpoints desde envs/dev
+  # checkov:skip=CKV2_AWS_5:Falso positivo. Se asigna a los VPC endpoints desde envs/<ambiente>
   name        = "${var.name_prefix}-endpoints-sg"
   description = "VPC endpoints de interfaz: solo aceptan HTTPS desde las tareas de ECS."
   vpc_id      = var.vpc_id

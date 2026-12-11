@@ -173,7 +173,6 @@ jobs:
           directory: iac
           framework: terraform
           config_file: .checkov.yaml
-          soft_fail: true
           output_format: cli,junitxml
           output_file_path: console,result.xml
 

@@ -27,7 +27,7 @@ locals {
 }
 
 resource "aws_sns_topic" "events" {
-  # checkov:skip=CKV_AWS_26:En dev el topic solo transporta datos de prueba; antes de manejar datos reales de pacientes se cifrará con una clave KMS propia (kms_master_key_id)
+  # checkov:skip=CKV_AWS_26:Riesgo aceptado. Se cifra con la clave administrada por AWS; una clave KMS propia agrega costo y el proyecto no la exige
   name = "${var.name_prefix}-eventos-cita"
 
   tags = merge(var.tags, {
@@ -152,8 +152,8 @@ resource "aws_iam_role_policy" "read_queue" {
 }
 
 resource "aws_iam_role_policy" "notify" {
-  # checkov:skip=CKV_AWS_290:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
-  # checkov:skip=CKV_AWS_355:Los SMS se publican a un número de teléfono, no a un tema, así que no hay un ARN al cual limitar la acción
+  # checkov:skip=CKV_AWS_290:No aplica. Los SMS se envían a un número y no a un tema; no hay ARN al cual limitar la acción
+  # checkov:skip=CKV_AWS_355:No aplica. Los SMS se envían a un número y no a un tema; no hay ARN al cual limitar la acción
 
   name = "enviar-avisos"
   role = aws_iam_role.lambda["notificar"].id
@@ -203,11 +203,11 @@ resource "aws_cloudwatch_log_group" "lambda" {
 resource "aws_lambda_function" "this" {
   for_each = local.lambdas
 
-  # checkov:skip=CKV_AWS_116:Las Lambdas se invocan desde colas SQS con ReportBatchItemFailures y los mensajes fallidos van a la DLQ de la cola por su redrive_policy
-  # checkov:skip=CKV_AWS_117:Solo usan APIs públicas de servicios administrados de AWS; ponerlas en la VPC exigiría un NAT o endpoints con costo fijo mensual
-  # checkov:skip=CKV_AWS_173:Las variables de entorno solo llevan configuración (REMITENTE, ENVIAR_SMS, TABLA_PRIORIDAD), sin secretos ni datos de pacientes
-  # checkov:skip=CKV_AWS_115:La concurrencia ya está acotada en el origen con maximum_concurrency = 5 en cada aws_lambda_event_source_mapping
-  # checkov:skip=CKV_AWS_272:La firma de código requiere AWS Signer y un perfil de firma; el código se despliega desde el pipeline del repositorio
+  # checkov:skip=CKV_AWS_116:Control compensatorio. Se invocan desde SQS con ReportBatchItemFailures y los mensajes fallidos van a la DLQ de la cola
+  # checkov:skip=CKV_AWS_117:Riesgo aceptado. Solo llaman a APIs públicas de AWS; meterlas en la VPC exige NAT o endpoints con costo fijo
+  # checkov:skip=CKV_AWS_173:No aplica. Las variables de entorno no llevan secretos: solo configuración
+  # checkov:skip=CKV_AWS_115:Control compensatorio. La concurrencia se limita con maximum_concurrency = 5 en cada lectura de SQS
+  # checkov:skip=CKV_AWS_272:Riesgo aceptado. Sin firma de código (AWS Signer); el código solo se despliega desde el pipeline del repositorio
 
   function_name    = "${var.name_prefix}-${each.key}"
   role             = aws_iam_role.lambda[each.key].arn
