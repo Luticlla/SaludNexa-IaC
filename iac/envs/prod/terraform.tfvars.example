@@ -1,0 +1,5 @@
+aws_region   = "us-east-1"
+environment  = "prod"
+alert_email  = "correo@ejemplo.com"
+sender_email = "avisos@ejemplo.com"
+test_emails  = ["destino@ejemplo.com"]
