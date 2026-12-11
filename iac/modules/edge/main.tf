@@ -126,8 +126,6 @@ resource "aws_cloudfront_distribution" "this" {
   # checkov:skip=CKV_AWS_86:Riesgo aceptado. Sin logs de acceso de CloudFront por costo; quedan las métricas de CloudFront y del WAF
   # checkov:skip=CKV_AWS_310:No aplica. Cada ruta tiene un solo origen
   # checkov:skip=CKV_AWS_374:No aplica. El servicio no restringe el acceso por país
-  # checkov:skip=CKV_AWS_174:Riesgo aceptado. Dev no tiene dominio y usa el certificado de CloudFront. En prod: TLS 1.2 con el certificado del dominio
-  # checkov:skip=CKV2_AWS_42:Riesgo aceptado. Dev no tiene dominio y usa el certificado de CloudFront. En prod: certificado de ACM del dominio
   # checkov:skip=CKV2_AWS_47:Falso positivo. La regla de Log4j está en el bloque dynamic del WAF
   # checkov:skip=CKV2_AWS_32:Falso positivo. Usa la política administrada SecurityHeadersPolicy por su ID
   enabled             = true

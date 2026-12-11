@@ -227,10 +227,10 @@ variable "image_tag" {
   type        = string
 }
 
-variable "certificate_arn" {
-  description = "ACM certificate ARN for the HTTPS listener. If empty, an HTTP listener on port 80 is created for testing only."
+variable "domain_name" {
+  description = "Zona de Route 53 del bootstrap; la página se sirve en <ambiente>.<dominio> con su certificado. null: sin dominio propio."
   type        = string
-  default     = ""
+  default     = "saludnexa.dpdns.org"
 }
 
 variable "health_check_path" {

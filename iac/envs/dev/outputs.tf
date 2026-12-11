@@ -125,7 +125,7 @@ output "alb_zone_id" {
 
 output "alb_url" {
   description = "URL of the ALB listener."
-  value       = var.certificate_arn == "" ? "http://${module.alb.alb_dns_name}" : "https://${module.alb.alb_dns_name}"
+  value       = local.certificate_arn == "" ? "http://${module.alb.alb_dns_name}" : "https://${module.alb.alb_dns_name}"
 }
 
 output "listener_arn" {
