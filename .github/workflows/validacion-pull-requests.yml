@@ -3,7 +3,7 @@ run-name: Validacion de Terraform para ${{ github.event.pull_request.title }}
 
 on:
   pull_request:
-    branches: [development]
+    branches: [development, main]
 
 permissions:
   contents: read
