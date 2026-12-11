@@ -21,6 +21,7 @@ data "aws_acm_certificate" "main" {
 locals {
   name_prefix     = lower("${var.project}-${var.environment}")
   certificate_arn = try(data.aws_acm_certificate.main[0].arn, "")
+  site_domain     = var.domain_name == null ? null : (var.environment == "prod" ? var.domain_name : "${var.environment}.${var.domain_name}")
   service_names   = toset(keys(var.services))
 
   api_environment = merge(
@@ -30,7 +31,7 @@ locals {
       MODO_PAGOS = var.enable_mercadopago ? "mercadopago" : "simulado"
       BD_SSL     = "true"
     },
-    var.enable_mercadopago ? { MP_CREDENCIALES = "prueba" } : {},
+    var.enable_mercadopago ? { MP_CREDENCIALES = var.mp_credentials } : {},
     var.enable_messaging ? {
       MODO_EVENTOS         = "sns"
       SNS_TEMA_EVENTOS_ARN = module.messaging[0].events_topic_arn
@@ -108,8 +109,8 @@ module "data" {
   name_prefix           = local.name_prefix
   database_subnet_ids   = module.network.database_subnet_ids
   rds_security_group_id = module.security.rds_security_group_id
-  # El plan gratuito de AWS rechaza más de 1 día de respaldos automáticos.
-  backup_retention_days = 1
+  backup_retention_days = var.rds_backup_retention_days
+  multi_az              = var.rds_multi_az
   tags                  = local.common_tags
 }
 
@@ -146,7 +147,7 @@ module "realtime" {
   }
   log_retention_days   = var.log_retention_days
   kms_key_arn          = module.monitoring.kms_key_arn
-  secret_recovery_days = 0
+  secret_recovery_days = var.secret_recovery_days
   tags                 = local.common_tags
 }
 
@@ -167,7 +168,7 @@ module "edge" {
   alb_zone_id  = module.alb.alb_zone_id
   enable_waf   = var.enable_waf
   domain = var.domain_name == null ? null : {
-    name            = "${var.environment}.${var.domain_name}"
+    name            = local.site_domain
     zone_id         = data.aws_route53_zone.main[0].zone_id
     certificate_arn = local.certificate_arn
   }
