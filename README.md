@@ -188,7 +188,7 @@ El repositorio se despliega con GitHub Actions usando OpenID Connect: el workflo
 | Variable | Valor |
 | --- | --- |
 | `AWS_REGION` | `us-east-1` (región donde se despliega) |
-| `AWS_ROLE_ARN` | Salida `github_deploy_role_arn` del bootstrap |
+| `AWS_ROLE_ARN` | Salida `github_deploy_role_arns` del bootstrap, la del ambiente |
 | `TF_STATE_BUCKET` | Salida `state_bucket` del bootstrap |
 | `TF_STATE_REGION` | Salida `state_region` del bootstrap (región del bucket del estado) |
 

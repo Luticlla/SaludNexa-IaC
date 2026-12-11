@@ -39,7 +39,8 @@
       "Effect": "Allow",
       "Action": [
         "ecr:GetAuthorizationToken", "ecr:DescribeRepositories", "logs:DescribeLogGroups",
-        "cloudwatch:DescribeAlarms", "cloudwatch:ListDashboards", "sns:ListTopics", "kms:ListAliases"
+        "cloudwatch:DescribeAlarms", "cloudwatch:ListDashboards", "sns:ListTopics", "kms:ListAliases",
+        "rds:DescribeDBInstances"
       ],
       "Resource": "*",
       "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }

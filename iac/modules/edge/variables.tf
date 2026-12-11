@@ -8,6 +8,22 @@ variable "alb_dns_name" {
   type        = string
 }
 
+variable "alb_zone_id" {
+  description = "Zona alojada del ALB, para el alias origen.<dominio>. Solo se usa con domain."
+  type        = string
+  default     = null
+}
+
+variable "domain" {
+  description = "Dominio propio con su zona de Route 53 y su certificado de ACM (us-east-1, ya emitido). null: se usa *.cloudfront.net y el tramo al ALB va por HTTP."
+  type = object({
+    name            = string
+    zone_id         = string
+    certificate_arn = string
+  })
+  default = null
+}
+
 variable "enable_waf" {
   description = "Crear el WAF de CloudFront (cobra una cuota mensual por web ACL y por regla, más un monto por petición)."
   type        = bool

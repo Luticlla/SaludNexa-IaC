@@ -10,22 +10,16 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "name_prefix" {
-  description = "Prefijo de los recursos del entorno; limita lo que puede tocar el rol de despliegue."
-  type        = string
-  default     = "saludnexa-dev"
+variable "environments" {
+  description = "Ambientes que despliega GitHub Actions: cada uno tiene su rol, sus políticas, su secreto de Mercado Pago y su estado."
+  type        = set(string)
+  default     = ["dev", "prod"]
 }
 
 variable "state_bucket_name" {
   description = "Nombre del bucket del estado remoto (único en todo S3)."
   type        = string
   default     = "saludnexa-bucket-dev"
-}
-
-variable "state_key" {
-  description = "Clave del estado del entorno dev dentro del bucket."
-  type        = string
-  default     = "saludnexa/dev/terraform.tfstate"
 }
 
 variable "github_owner" {
@@ -52,8 +46,8 @@ variable "github_repository_id" {
   default     = "1440410856"
 }
 
-variable "github_environment" {
-  description = "Ambiente de GitHub cuyos workflows pueden asumir el rol de despliegue."
+variable "domain_name" {
+  description = "Dominio de prod; su zona de Route 53 y su certificado viven aquí para que los NS no cambien al destruir prod."
   type        = string
-  default     = "dev"
+  default     = "saludnexa.dpdns.org"
 }
