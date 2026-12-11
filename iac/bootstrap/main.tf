@@ -357,7 +357,7 @@ data "aws_iam_policy_document" "domain" {
 
   statement {
     sid       = "LeerElCertificado"
-    actions   = ["acm:DescribeCertificate", "acm:ListTagsForCertificate"]
+    actions   = ["acm:DescribeCertificate", "acm:GetCertificate", "acm:ListTagsForCertificate"]
     resources = [aws_acm_certificate.main.arn]
   }
 }
