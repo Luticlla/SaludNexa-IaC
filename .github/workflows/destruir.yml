@@ -1,0 +1,76 @@
+name: Destruir un ambiente
+run-name: Destruir ${{ inputs.ambiente }} (lanzado por ${{ github.actor }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente a destruir. Lánzalo desde su rama (dev desde development, prod desde main).
+        type: choice
+        options: [dev, prod]
+        required: true
+      confirmacion:
+        description: Escribe el nombre del ambiente para confirmar.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  confirmar:
+    name: Confirmar el ambiente a destruir
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comparar la confirmacion con el ambiente
+        env:
+          AMBIENTE: ${{ inputs.ambiente }}
+          CONFIRMACION: ${{ inputs.confirmacion }}
+        run: |
+          if [ "$CONFIRMACION" != "$AMBIENTE" ]; then
+            echo "::error::La confirmacion no coincide con el ambiente $AMBIENTE: no se destruye nada."
+            exit 1
+          fi
+
+  destruir:
+    name: Destruir la infraestructura de SaludNexa en ${{ inputs.ambiente }} usando OIDC
+    needs: confirmar
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+    concurrency:
+      group: despliegue-terraform-${{ inputs.ambiente }}
+      cancel-in-progress: false
+    env:
+      TF_VAR_image_tag: ${{ github.sha }}
+      TF_VAR_sender_email: ${{ vars.SENDER_EMAIL }}
+      TF_VAR_test_emails: ${{ vars.TEST_EMAILS || '[]' }}
+    defaults:
+      run:
+        working-directory: iac/envs/${{ inputs.ambiente }}
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v7
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.2"
+
+      - name: Asumir el rol de AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Inicializar Terraform con el backend s3
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=saludnexa/${{ inputs.ambiente }}/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Destruir la infraestructura
+        run: terraform destroy -input=false -auto-approve

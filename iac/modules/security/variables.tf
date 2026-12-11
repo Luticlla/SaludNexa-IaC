@@ -24,3 +24,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "alb_port" {
+  description = "Puerto del ALB abierto a CloudFront: 80 sin certificado, 443 con certificado."
+  type        = number
+  default     = 80
+}

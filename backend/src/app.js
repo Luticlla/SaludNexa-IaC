@@ -6,8 +6,11 @@ import { openapi } from "./openapi.js";
 import { registroDePeticiones } from "./registro.js";
 import { rutasCitas } from "./rutas/citas.js";
 import { rutasMedicos } from "./rutas/medicos.js";
+import { rutasPagos } from "./rutas/pagos.js";
 import { rutasSalud } from "./rutas/salud.js";
+import { rutasTeleconsulta } from "./rutas/teleconsulta.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
+import { rutasWebhook } from "./rutas/webhook.js";
 
 export function crearApp() {
   const app = express();
@@ -22,9 +25,12 @@ export function crearApp() {
   }
 
   app.use(rutasSalud);
+  app.use(rutasWebhook);
   app.use(rutasUsuarios);
   app.use(rutasMedicos);
   app.use(rutasCitas);
+  app.use(rutasPagos);
+  app.use(rutasTeleconsulta);
 
   app.use(rutaNoEncontrada);
   app.use(manejarErrores);

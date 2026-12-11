@@ -82,11 +82,105 @@ variable "enable_interface_endpoints" {
   default     = false
 }
 
+variable "enable_data" {
+  description = "Crear RDS y las tablas de DynamoDB (RDS cobra por hora y tarda unos 10 minutos)."
+  type        = bool
+  default     = true
+}
+
+variable "enable_mercadopago" {
+  description = "Cobrar con Mercado Pago (credenciales de prueba) usando el token del secreto <proyecto>/<ambiente>/mercadopago del bootstrap. false: pagos simulados."
+  type        = bool
+  default     = true
+}
+
+variable "enable_messaging" {
+  description = "Crear SNS, SQS, las Lambdas notificar y priorizar, Scheduler y SES. Requiere enable_data."
+  type        = bool
+  default     = true
+
+  validation {
+    condition     = !var.enable_messaging || var.enable_data
+    error_message = "enable_messaging necesita las tablas de DynamoDB: activa también enable_data."
+  }
+}
+
+variable "enable_realtime" {
+  description = "Crear el chat (API Gateway WebSocket y Lambda) y los permisos de Chime. Requiere enable_data."
+  type        = bool
+  default     = true
+
+  validation {
+    condition     = !var.enable_realtime || var.enable_data
+    error_message = "enable_realtime necesita las tablas de DynamoDB: activa también enable_data."
+  }
+}
+
+variable "enable_auth" {
+  description = "Crear Cognito (usuarios y grupos) y el plan diario de AWS Backup."
+  type        = bool
+  default     = true
+}
+
+variable "enable_edge" {
+  description = "Crear el bucket de la página, CloudFront (con la función que quita /api) y, si enable_waf, el WAF."
+  type        = bool
+  default     = true
+}
+
+variable "enable_waf" {
+  description = "Crear el WAF de CloudFront cuando enable_edge está activo (tiene cuota mensual fija)."
+  type        = bool
+  default     = true
+}
+
+variable "sender_email" {
+  description = "Correo remitente de los avisos; SES le envía un correo de verificación. Vacío: no se envían correos."
+  type        = string
+  default     = ""
+}
+
+variable "test_emails" {
+  description = "Correos de destino a verificar en SES mientras esté en modo sandbox."
+  type        = list(string)
+  default     = []
+}
+
+variable "mp_credentials" {
+  description = "Tipo de credenciales de Mercado Pago (MP_CREDENCIALES): prueba o produccion. Solo se usa con enable_mercadopago."
+  type        = string
+  default     = "prueba"
+}
+
+variable "rds_multi_az" {
+  description = "RDS con standby en la otra zona (Multi-AZ)."
+  type        = bool
+  default     = false
+}
+
+variable "rds_backup_retention_days" {
+  description = "Días de respaldo automático de RDS. El plan gratuito de AWS rechaza más de 1."
+  type        = number
+  default     = 1
+}
+
+variable "secret_recovery_days" {
+  description = "Días de recuperación del secreto del chat tras borrarlo. 0: se borra al instante y el siguiente despliegue puede recrearlo con el mismo nombre."
+  type        = number
+  default     = 0
+}
+
+variable "enable_sms" {
+  description = "La Lambda notificar también envía SMS."
+  type        = bool
+  default     = false
+}
+
 variable "services" {
-  description = "ECS services keyed by name, including container port, ALB route, Fargate size, and autoscaling bounds."
+  description = "ECS services keyed by name, including container port, ALB routes, Fargate size, and autoscaling bounds."
   type = map(object({
     port   = number
-    route  = string
+    routes = list(string)
     cpu    = number
     memory = number
     min    = number
@@ -94,32 +188,32 @@ variable "services" {
   }))
   default = {
     citas-svc = {
-      port   = 80
-      route  = "/api/citas/*"
+      port   = 8000
+      routes = ["/citas*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 6
     }
     usuarios-svc = {
-      port   = 80
-      route  = "/api/usuarios/*"
+      port   = 8000
+      routes = ["/usuarios*", "/medicos*", "/especialidades", "/regiones", "/docs*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 4
     }
     pagos-svc = {
-      port   = 80
-      route  = "/api/pagos/*"
+      port   = 8000
+      routes = ["/pagos*"]
       cpu    = 512
       memory = 1024
       min    = 1
       max    = 4
     }
     teleconsulta-svc = {
-      port   = 80
-      route  = "/api/teleconsulta/*"
+      port   = 8000
+      routes = ["/teleconsulta*"]
       cpu    = 512
       memory = 1024
       min    = 1
@@ -141,33 +235,38 @@ variable "services" {
   }
 
   validation {
-    condition     = length(distinct([for service in values(var.services) : service.route])) == length(var.services)
+    condition     = length(distinct(flatten([for service in values(var.services) : service.routes]))) == length(flatten([for service in values(var.services) : service.routes]))
     error_message = "Service routes must be unique."
+  }
+
+  validation {
+    # Límite del ALB: 5 valores por regla, y aquí hay una regla por servicio.
+    condition     = alltrue([for service in values(var.services) : length(service.routes) >= 1 && length(service.routes) <= 5])
+    error_message = "Each service needs between 1 and 5 routes."
   }
 }
 
-variable "container_image" {
-  description = "Placeholder image used by every ECS task definition until backend images are published."
+variable "image_tag" {
+  description = "Tag de la imagen de la API en ECR (el SHA del commit que sube el workflow)."
   type        = string
-  default     = "public.ecr.aws/nginx/nginx:1.27-alpine"
 }
 
-variable "certificate_arn" {
-  description = "ACM certificate ARN for the HTTPS listener. If empty, an HTTP listener on port 80 is created for testing only."
+variable "domain_name" {
+  description = "Zona de Route 53 del bootstrap; la página se sirve en <ambiente>.<dominio> con su certificado. null: sin dominio propio."
   type        = string
-  default     = ""
+  default     = "saludnexa.dpdns.org"
 }
 
 variable "health_check_path" {
   description = "Path used by the ALB target group health checks."
   type        = string
-  default     = "/"
+  default     = "/health"
 }
 
 variable "health_check_matcher" {
   description = "HTTP status codes considered healthy by the ALB target groups."
   type        = string
-  default     = "200-399"
+  default     = "200"
 }
 
 variable "log_retention_days" {

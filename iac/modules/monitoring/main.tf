@@ -3,6 +3,10 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 data "aws_iam_policy_document" "kms" {
+  # checkov:skip=CKV_AWS_109:Falso positivo. En una política de clave KMS, "*" es la propia clave; AWS exige la sentencia de la cuenta raíz
+  # checkov:skip=CKV_AWS_111:Falso positivo. La escritura se limita a la cuenta raíz y a los servicios de CloudWatch, sobre esta única clave
+  # checkov:skip=CKV_AWS_356:Falso positivo. En una política de clave KMS, "*" es la propia clave
+
   statement {
     sid    = "AdministracionCuenta"
     effect = "Allow"

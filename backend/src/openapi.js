@@ -36,7 +36,7 @@ export const openapi = {
     title: "SaludNexa Perú · API",
     version: "0.1.0",
     description:
-      "Servicios de citas, usuarios y médicos. Pulsa **Authorize** y escribe `local-paciente-1` para probar en modo local.",
+      "Servicios de citas, usuarios, médicos y pagos. Pulsa **Authorize** y escribe `local-paciente-1` para probar en modo local.",
   },
   servers: [{ url: "/" }],
   tags: [
@@ -44,6 +44,8 @@ export const openapi = {
     { name: "Usuarios" },
     { name: "Médicos y catálogos" },
     { name: "Citas" },
+    { name: "Pagos" },
+    { name: "Teleconsulta" },
   ],
   paths: {
     "/health": {
@@ -166,22 +168,6 @@ export const openapi = {
         },
       },
     },
-    "/citas/{id}/confirmar": {
-      post: {
-        tags: ["Citas"],
-        summary: "Confirma una cita (solo el paciente dueño)",
-        security: seguridad,
-        parameters: [idEnRuta],
-        responses: {
-          200: { description: "Cita confirmada", content: json({ $ref: "#/components/schemas/Cita" }) },
-          401: errores[401],
-          403: errores[403],
-          404: errores[404],
-          409: errores[409],
-          422: errores[422],
-        },
-      },
-    },
     "/citas/{id}/cancelar": {
       post: {
         tags: ["Citas"],
@@ -190,6 +176,103 @@ export const openapi = {
         parameters: [idEnRuta],
         responses: {
           200: { description: "Cita cancelada", content: json({ $ref: "#/components/schemas/Cita" }) },
+          401: errores[401],
+          403: errores[403],
+          404: errores[404],
+          409: errores[409],
+          422: errores[422],
+        },
+      },
+    },
+    "/pagos": {
+      post: {
+        tags: ["Pagos"],
+        summary: "Paga una cita con un token de Mercado Pago (solo el paciente dueño)",
+        description:
+          "El monto no se envía: lo calcula el servidor. En modo simulado usa el token sim_aprobado (aprobado), sim_fondos (rechazado), sim_pendiente (en revisión) o sim_caida (la pasarela no responde).",
+        security: seguridad,
+        requestBody: { required: true, content: json({ $ref: "#/components/schemas/PagoCrear" }) },
+        responses: {
+          201: { description: "Pago aprobado; la cita queda confirmada", content: json({ $ref: "#/components/schemas/Pago" }) },
+          202: { description: "Pago en revisión; verifícalo más tarde", content: json({ $ref: "#/components/schemas/Pago" }) },
+          401: errores[401],
+          402: respuestaError("La pasarela rechazó el pago"),
+          403: errores[403],
+          404: errores[404],
+          409: errores[409],
+          422: errores[422],
+          502: respuestaError("Problema de configuración de la pasarela (nuestro)"),
+          504: respuestaError("La pasarela no respondió; el pago queda en verificación"),
+        },
+      },
+    },
+    "/pagos/{citaId}/verificar": {
+      post: {
+        tags: ["Pagos"],
+        summary: "Consulta a la pasarela cómo quedó un pago que quedó en duda",
+        security: seguridad,
+        parameters: [{ name: "citaId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          200: {
+            description: "Estado actual del pago",
+            content: json({
+              type: "object",
+              properties: {
+                estado: { type: "string", enum: ["pendiente", "pagado", "fallido", "reembolsado"] },
+                mensaje: { type: "string" },
+              },
+            }),
+          },
+          401: errores[401],
+          403: errores[403],
+          404: errores[404],
+          422: errores[422],
+          504: respuestaError("No se pudo consultar a la pasarela"),
+        },
+      },
+    },
+    "/teleconsulta/{citaId}/unirse": {
+      post: {
+        tags: ["Teleconsulta"],
+        summary: "Entra a la sala de una cita virtual confirmada (paciente o médico de la cita)",
+        description:
+          "Devuelve la reunión de Chime, el pase de asistente y el pase firmado del chat. La sala abre 15 minutos antes y cierra 60 minutos después de la cita.",
+        security: seguridad,
+        parameters: [{ name: "citaId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          200: {
+            description: "Datos para entrar a la sala",
+            content: json({
+              type: "object",
+              properties: {
+                reunion: { type: "object", description: "Objeto Meeting de Chime" },
+                asistente: { type: "object", description: "Objeto Attendee de Chime" },
+                chat: { type: "object", properties: { url: { type: "string" }, ticket: { type: "string" } } },
+              },
+            }),
+          },
+          401: errores[401],
+          403: errores[403],
+          404: errores[404],
+          409: respuestaError("La cita no es virtual, no está confirmada o la sala no está abierta"),
+          422: errores[422],
+        },
+      },
+    },
+    "/teleconsulta/{citaId}/finalizar": {
+      post: {
+        tags: ["Teleconsulta"],
+        summary: "Cierra la sala y marca la cita como atendida (solo el médico de la cita)",
+        security: seguridad,
+        parameters: [{ name: "citaId", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: {
+          200: {
+            description: "Cita atendida",
+            content: json({
+              type: "object",
+              properties: { cita_id: { type: "string" }, estado: { type: "string", example: "atendida" } },
+            }),
+          },
           401: errores[401],
           403: errores[403],
           404: errores[404],
@@ -246,7 +329,7 @@ export const openapi = {
           cmp: { type: "string" },
           especialidad: { type: "string" },
           region: { type: "string" },
-          tarifa: { type: "string", description: "Monto decimal en soles", example: "120.00" },
+          tarifa: { type: "number", description: "Soles", example: 120 },
         },
       },
       HorarioOcupado: {
@@ -280,6 +363,35 @@ export const openapi = {
           motivo: { type: "string", nullable: true },
           modalidad: { type: "string", enum: ["virtual", "presencial"] },
           estado: { type: "string", enum: ["pendiente", "confirmada", "cancelada", "atendida"] },
+          tarifa: { type: "number", example: 120 },
+          pago_estado: {
+            type: "string",
+            nullable: true,
+            enum: ["pendiente", "pagado", "fallido", "reembolsado"],
+            description: "null si todavía no se intentó pagar",
+          },
+        },
+      },
+      PagoCrear: {
+        type: "object",
+        required: ["cita_id", "token", "payment_method_id"],
+        properties: {
+          cita_id: { type: "string", format: "uuid" },
+          token: { type: "string", example: "sim_aprobado" },
+          payment_method_id: { type: "string", example: "visa" },
+          installments: { type: "integer", minimum: 1, maximum: 12, default: 1 },
+        },
+      },
+      Pago: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          cita_id: { type: "string", format: "uuid" },
+          monto: { type: "number", example: 120 },
+          moneda: { type: "string", example: "PEN" },
+          estado: { type: "string", enum: ["pagado", "pendiente"] },
+          pasarela_pago_id: { type: "string", example: "1234567890" },
+          mensaje: { type: "string" },
         },
       },
     },

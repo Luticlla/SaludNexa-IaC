@@ -1,7 +1,5 @@
 resource "aws_ecr_repository" "this" {
-  for_each = var.service_names
-
-  name                 = lower("${var.name_prefix}/${each.key}")
+  name                 = lower("${var.name_prefix}/api")
   image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
@@ -14,14 +12,12 @@ resource "aws_ecr_repository" "this" {
   }
 
   tags = merge(var.tags, {
-    Name = "${var.name_prefix}-${each.key}"
+    Name = "${var.name_prefix}-api"
   })
 }
 
 resource "aws_ecr_lifecycle_policy" "this" {
-  for_each = aws_ecr_repository.this
-
-  repository = each.value.name
+  repository = aws_ecr_repository.this.name
 
   policy = jsonencode({
     rules = [

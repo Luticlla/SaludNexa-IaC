@@ -1,0 +1,26 @@
+name: Despliegue de Terraform en el ambiente prod
+run-name: Despliegue en prod del commit ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "iac/**"
+      - "!iac/bootstrap/**"
+      - "backend/**"
+      - "frontend/**"
+      - "lambdas/**"
+      - ".github/workflows/desplegar.yml"
+      - ".github/workflows/despliegue-produccion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  desplegar:
+    uses: ./.github/workflows/desplegar.yml
+    with:
+      ambiente: prod
+    secrets: inherit

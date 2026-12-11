@@ -73,19 +73,14 @@ output "task_role_names" {
   value       = module.iam.task_role_names
 }
 
-output "ecr_repository_urls" {
-  description = "URLs of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_urls
+output "ecr_repository_url" {
+  description = "URL del repositorio de la imagen de la API."
+  value       = module.ecr.repository_url
 }
 
-output "ecr_repository_arns" {
-  description = "ARNs of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_arns
-}
-
-output "ecr_repository_names" {
-  description = "Names of the ECR repositories keyed by service name."
-  value       = module.ecr.repository_names
+output "ecr_repository_name" {
+  description = "Nombre del repositorio de la imagen de la API."
+  value       = module.ecr.repository_name
 }
 
 output "cluster_name" {
@@ -130,7 +125,7 @@ output "alb_zone_id" {
 
 output "alb_url" {
   description = "URL of the ALB listener."
-  value       = var.certificate_arn == "" ? "http://${module.alb.alb_dns_name}" : "https://${module.alb.alb_dns_name}"
+  value       = local.certificate_arn == "" ? "http://${module.alb.alb_dns_name}" : "https://${module.alb.alb_dns_name}"
 }
 
 output "listener_arn" {
@@ -166,4 +161,42 @@ output "cpu_alarm_arns" {
 output "alb_5xx_alarm_arn" {
   description = "ARN of the ALB 5xx rate alarm."
   value       = module.alb.alb_5xx_alarm_arn
+}
+
+output "rds_address" {
+  description = "DNS de RDS (null si enable_data = false)."
+  value       = try(module.data[0].rds_address, null)
+}
+
+output "dynamodb_table_names" {
+  description = "Nombres de las tablas de DynamoDB (null si enable_data = false)."
+  value       = try(module.data[0].dynamodb_table_names, null)
+}
+
+output "public_url" {
+  description = "Dirección pública de SaludNexa en CloudFront (página, y API en /api)."
+  value       = try(module.edge[0].url, null)
+}
+
+output "web_bucket_name" {
+  description = "Bucket donde se sube frontend/dist."
+  value       = try(module.edge[0].web_bucket_name, null)
+}
+
+output "cloudfront_distribution_id" {
+  description = "Id de la distribución de CloudFront."
+  value       = try(module.edge[0].distribution_id, null)
+}
+
+output "cognito" {
+  description = "Ids de Cognito para la API y la página."
+  value = try({
+    user_pool_id = module.auth[0].user_pool_id
+    client_id    = module.auth[0].user_pool_client_id
+  }, null)
+}
+
+output "modo_pagos" {
+  description = "Modo de pagos de la API (mercadopago o simulado); la página se compila con el mismo."
+  value       = local.api_environment.MODO_PAGOS
 }

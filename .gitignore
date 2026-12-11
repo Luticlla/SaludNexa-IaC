@@ -22,8 +22,15 @@ result.xml
 
 # Secretos y dependencias de la aplicacion
 .env
+.env.local
+.env.*.local
 *.pem
+# Certificados públicos de la CA de RDS: no son secretos.
+!backend/certificados/*.pem
 *.key
 credentials
 node_modules/
 dist/
+
+# ZIP de las Lambdas que arma Terraform
+.build/
