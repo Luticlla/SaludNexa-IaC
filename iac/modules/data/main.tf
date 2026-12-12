@@ -71,7 +71,7 @@ resource "aws_dynamodb_table" "chat_connections" {
     type = "S"
   }
 
-  # El chat reparte cada mensaje a las conexiones de una cita: sin este índice tendría que leer toda la tabla.
+  # El chat reparte cada mensaje a las conexiones de una cita: sin este índice tendría que recorrer toda la tabla.
   global_secondary_index {
     name            = "por_cita"
     projection_type = "ALL"
